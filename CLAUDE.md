@@ -13704,6 +13704,18 @@ OS qui démarre.
    officiels NCSoft sont hors d'atteinte, ainsi que les gros serveurs privés à
    anti-triche — Asterios, Reborn, Scryde, Battleclub. **Décision prise : bascule
    vers des serveurs privés sans anti-triche**, où le jeu tourne.
+   **FAUX pour le Lineage II officiel nord-américain, relevé le 2026-11-27 :**
+   l'utilisateur y joue sur S, par PURPLE. Son dossier
+   (`C:\Program Files (x86)\NC\Lineage II_US`) ne porte **aucun** fichier
+   GameGuard : ni dossier `GameGuard`, ni `.des`, ni `.sys`. Sa protection est
+   `system/aegisty.bin`, une DLL 32 bits d'NCSoft, empaquetée, qui tourne en
+   espace utilisateur et que Wine peut donc charger. La phrase d'origine
+   supposait que NCSoft utilisait encore GameGuard partout, sans regarder le
+   disque. Flyff, lui, embarque encore nProtect GameGuard, pilote noyau compris
+   (`FlyffUS/GameGuard/npggNT64.des`). **Ce qui décide n'est pas la marque de
+   l'anti-triche mais la présence d'un pilote noyau.** À relever avant de
+   conclure pour un jeu : `find <dossier du jeu> -iname '*.sys' -o -iname '*.des'`
+   et un dossier `GameGuard`.
 3. **Waydroid ne fonctionne pas sur NVIDIA.** Sans objet ici : GPU Intel.
 4. **Play Integrity** bloque les applications bancaires sous Waydroid.
 5. **La traduction ARM** — libhoudini sur processeur Intel, libndk sur AMD,
