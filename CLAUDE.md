@@ -34,7 +34,7 @@ Interface en français.
 **Ce qui n'est PAS établi :**
 - **Pourquoi la boîte de Flyff est restée en `1638,1016`** (bas à 1105, bouton OK sous le bord), d'après `wmctrl`. kwin ne la listait plus quand je l'ai interrogé ; dans le banc, kwin remonte lui-même une boîte X11 posée là. *Hypothèse :* Wine la place après coup, par un chemin que ni kwin ni `borner()` ne voient. *Mesure qui trancherait :* au prochain affichage, relever sa géométrie côté kwin (`frameGeometry`) en même temps que côté X (`xwininfo`).
 - **Pourquoi l'interface du patcheur est vide.**
-- **Le jeu lui-même (`Neuz.exe`) n'a pas encore démarré** à l'écriture de ces lignes : le patch tourne (7 053 fichiers, 542 Mo à 20:14). Le dossier `GameGuard/` (nProtect, `npggNT64.des`, `GameMon64.des`) est la limite 1 de ce fichier ; seule la mesure dira si ce Flyff l'exige au démarrage.
+- **Le jeu lui-même (`Neuz.exe`) n'a pas encore démarré.** Le patch s'est arrêté net à **20:24:35** : 9 835 fichiers réécrits, 852 Mo reçus, plus aucune connexion ensuite ; `Flyff.exe` reste vivant (~18 % CPU), sans fenêtre nouvelle. *Hypothèse :* il attend un clic sur « Start » dans l'interface qui ne s'affiche pas. Non vérifié : l'utilisateur regardait une vidéo, et photographier la fenêtre de Flyff lui aurait pris le focus. Le dossier `GameGuard/` (nProtect, `npggNT64.des`, `GameMon64.des`) est la limite 1 de ce fichier ; seule la mesure dira si ce Flyff l'exige au démarrage.
 - **Le correctif de `fenetres.js` tourne à chaud dans la session** (rechargé depuis le dépôt sous le nom `s-fenetres`) ; il n'est pas dans l'image.
 - **Piège payé :** ma surveillance cherchait `pgrep -f 'Neuz.exe'` — elle s'est trouvée elle-même, et a annoncé un démarrage du jeu qui n'avait pas eu lieu. `pgrep -x`.
 
