@@ -111,6 +111,28 @@ function borner(f) {
     if (bas < 0) return;
     var g = f.frameGeometry;
     if (!g || g.y + g.height <= bas) return;
+    // CE QUI NE SE REDIMENSIONNE PAS SE DEPLACE (2026-11-27). Raccourcir une
+    // fenetre a taille fixe ne change pas ce que le programme dessine : Wine
+    // coupe simplement le bas — la rangee de boutons d'un assistant, la ou
+    // vivent « Suivant » et « Terminer ». Avant ce correctif, un assistant de
+    // 500x400 ne a y=800 ressortait en 500x228, ses boutons perdus. On le
+    // remonte, entier ; s'il est plus haut que la zone, on garde son HAUT
+    // visible (son titre), puisque rien ne peut tout montrer.
+    if (f.resizeable === false || f.dialog || f.modal) {
+        var zt = cibleUtile(f);
+        if (!zt) return;
+        var ny = Math.max(zt.y, bas - g.height);
+        var nx = g.x;
+        if (nx + g.width > zt.x + zt.width) nx = Math.max(zt.x, zt.x + zt.width - g.width);
+        if (ny === g.y && nx === g.x) return;
+        enTrainDeBorner = true;
+        try {
+            f.frameGeometry = { x: nx, y: ny, width: g.width, height: g.height };
+        } finally {
+            enTrainDeBorner = false;
+        }
+        return;
+    }
     var hauteur = bas - g.y;
     // UNE FENETRE POSEE TRES BAS NE SE RACCOURCIT PAS A RIEN : on la remonte
     // plutot que de la reduire a un bandeau de titre.
@@ -195,6 +217,15 @@ function estAgrandissable(f) {
     if (f.dialog || f.modal || f.popupWindow || f.tooltip ||
         f.notification || f.dock || f.splash || f.utility) return false;
     if (f.fullScreen) return false;
+    // UNE FENETRE A TAILLE FIXE GARDE SA TAILLE — mesure du 2026-11-27. Le
+    // client de patch de Flyff (MFC, sous Wine) declare une fenetre principale
+    // non redimensionnable ; agrandir() l'a portee a 1920x1028 contre ses
+    // propres indications (min = max), et Wine n'a rien repeint dans la place
+    // qu'on lui imposait : bande blanche, puis l'image de la fenetre d'en
+    // dessous a travers. Le banc kwin du 2026-11-19 l'avait deja releve sans
+    // que personne le lise : sa fenetre fixe de 1000x1040 ressortait en
+    // 1920x1028. Une taille fixe est une decision du programme, pas un oubli.
+    if (f.resizeable === false) return false;
     var classe = String(f.resourceClass || "");
     if (classe === "s-constellation") return false;
     if (classe === "Waydroid") return false;

@@ -508,6 +508,14 @@ command -v icotool  >/dev/null || { echo "ECHEC : icotool absent." >&2; exit 1; 
 grep -q 's_icone_exe' /usr/bin/s-menu-windows \
     || { echo "ECHEC : s-menu-windows ne sort pas l'icone des programmes." >&2; exit 1; }
 echo "  icones         : wrestool + icotool, branches dans s-menu-windows"
+# 2026-11-27 : un raccourci dont la cible n'a pas d'extension (Flyff,
+# « C:\FlyffUS\Flyff ») etait ignore sans un mot — Windows ajoute « .exe ».
+grep -qF 'resoudre_exe' /usr/bin/s-menu-windows \
+    || { echo "ECHEC : s-menu-windows ne resout plus une cible .lnk sans extension — Flyff disparait du menu." >&2; exit 1; }
+# Et un programme desinstalle laissait un lanceur mort au menu.
+grep -qF 'retirer_les_morts' /usr/bin/s-menu-windows \
+    || { echo "ECHEC : s-menu-windows ne retire plus les lanceurs des programmes desinstalles." >&2; exit 1; }
+echo "  menu Windows   : cible .lnk sans extension resolue, lanceurs morts retires"
 
 # --- LE LECTEUR DE NOM DE POLICE --------------------------------------------
 # Il decide sous quel nom une police est declaree au registre, et ce nom ne se

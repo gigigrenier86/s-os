@@ -63,6 +63,7 @@ HAUTEUR_BARRE = 52
 BAS_ATTENDU = HAUTEUR - HAUTEUR_BARRE          # 1028
 SOCKET = "s-kwin"
 SKIP = 77
+ABSENTES = set()
 
 # Le client de test : une fenetre ordinaire, SANS l'integration layer-shell
 # (le piege du 2026-11-19 : un client qui la herite devient une surface de
@@ -72,11 +73,33 @@ QML = {
                  ' title: "T-normale"; color: "#ffffff" }',
     "T-maxi": 'import QtQuick\nWindow { visible: true; visibility: Window.Maximized;'
               ' title: "T-maxi"; color: "#ffeeee" }',
-    "T-installateur": 'import QtQuick\nWindow { visible: true; width: 1000; height: 1040;'
+    # Un assistant : taille fixe. Il GARDE sa taille (mesure du 2026-11-27 :
+    # fenetres.js etirait une fenetre fixe en 1920x1028, et Wine ne repeint
+    # pas la place qu'on lui impose).
+    "T-installateur": 'import QtQuick\nWindow { visible: true; width: 1000; height: 700;'
                       ' minimumWidth: 1000; maximumWidth: 1000;'
-                      ' minimumHeight: 1040; maximumHeight: 1040;'
+                      ' minimumHeight: 700; maximumHeight: 700;'
                       ' title: "T-installateur"; color: "#eeffee" }',
+    # La boite de Flyff, a l'identique : un client X11 (Wine en est un), taille
+    # fixe 282x89, demandee par le programme en 1638,1016 — bas a 1105, sous la
+    # barre. Ici kwin la remonte lui-meme (1638,893, mesure le 2026-11-27, avec
+    # l'ancien fenetres.js comme le nouveau) : ce banc garde donc seulement que
+    # S ne la coupe ni ne l'etire. Sur la vraie machine, la boite de Flyff est
+    # pourtant restee en 1016 (wmctrl) — cause NON etablie, voir CLAUDE.md.
+    "T-boite-x11": 'import QtQuick\nWindow { visible: true; x: 1638; y: 1016;'
+                   ' width: 282; height: 89; minimumWidth: 282; maximumWidth: 282;'
+                   ' minimumHeight: 89; maximumHeight: 89; flags: Qt.Dialog;'
+                   ' title: "T-boite-x11"; color: "#eeeeff" }',
 }
+# Ce que chaque fenetre doit devenir : « grand » = jusqu'a la barre ;
+# (l, h) = garder exactement cette taille, entiere au-dessus de la barre.
+ATTENDU = {
+    "T-normale": "grand",
+    "T-maxi": "grand",
+    "T-installateur": (1000, 700),
+    "T-boite-x11": (282, 89),
+}
+X11 = {"T-boite-x11"}
 
 LANCEUR = """
 import sys
@@ -98,7 +121,8 @@ for (var i = 0; i < liste.length; i++) {
     callDBus("org.s.temoin", "/temoin", "org.s.temoin", "w",
         [String(f.resourceClass), String(f.caption),
          Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height),
-         f.layer, f.maximizeMode, Math.round(m.y + m.height)].join("~"));
+         f.layer, f.maximizeMode, Math.round(m.y + m.height),
+         Math.round(f.clientGeometry.width), Math.round(f.clientGeometry.height)].join("~"));
 }
 """
 
@@ -279,7 +303,7 @@ def releve(dossier):
             m = re.match(r'^\s*string "(.*)"$', lignes[i + 1])
             if m:
                 champs = m.group(1).split("~")
-                if len(champs) == 9:
+                if len(champs) == 11:
                     try:
                         fenetres.append(tuple(champs[:2]) + tuple(int(c) for c in champs[2:]))
                     except ValueError:
@@ -336,9 +360,18 @@ def interieur():
         try:
             kwin_bin = os.path.join(dossier, "kwin_wayland")
             shutil.copy(shutil.which("kwin_wayland"), kwin_bin)
+            # Xwayland : Wine est un client X11, et lui seul choisit sa position.
+            # kwin lance l'application passee en argument avec DISPLAY pose —
+            # c'est la seule facon sure d'apprendre ce DISPLAY, /tmp/.X11-unix
+            # etant partage avec la vraie session quand on tourne sur la machine.
+            temoin_x = os.path.join(dossier, "display")
+            note_x = os.path.join(dossier, "noter-display.sh")
+            open(note_x, "w").write('#!/bin/sh\nprintf %%s "$DISPLAY" > %s\n' % temoin_x)
+            os.chmod(note_x, 0o755)
             kwin = subprocess.Popen(
-                [kwin_bin, "--virtual", "--width", str(LARGEUR), "--height", str(HAUTEUR),
-                 "--socket", SOCKET, "--no-lockscreen"], stdout=journal, stderr=subprocess.STDOUT)
+                [kwin_bin, "--virtual", "--xwayland", "--width", str(LARGEUR),
+                 "--height", str(HAUTEUR), "--socket", SOCKET, "--no-lockscreen", note_x],
+                stdout=journal, stderr=subprocess.STDOUT)
         except OSError as erreur:
             dire("  kwin           : banc SAUTE — kwin_wayland ne se lance pas ici (%s)" % erreur)
             return SKIP
@@ -376,9 +409,24 @@ def interieur():
         # que la barre lance depuis la correction du 2026-11-19.
         env_c = dict(os.environ, WAYLAND_DISPLAY=SOCKET, QT_QPA_PLATFORM="wayland")
         env_c.pop("QT_WAYLAND_SHELL_INTEGRATION", None)
+        affichage = ""
+        for _ in range(20):
+            if os.path.exists(temoin_x):
+                affichage = open(temoin_x).read().strip()
+                if affichage:
+                    break
+            time.sleep(0.5)
         for nom, source in QML.items():
+            env = env_c
+            if nom in X11:
+                if not affichage:
+                    dire("  AVERTISSEMENT  : Xwayland absent du banc — %s non verifiee" % nom)
+                    ABSENTES.add(nom)
+                    continue
+                env = dict(env_c, QT_QPA_PLATFORM="xcb", DISPLAY=affichage)
+                env.pop("WAYLAND_DISPLAY", None)
             enfants.append(subprocess.Popen(
-                [sys.executable, os.path.join(dossier, "lanceur.py"), source], env=env_c,
+                [sys.executable, os.path.join(dossier, "lanceur.py"), source], env=env,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         time.sleep(4)
 
@@ -414,7 +462,7 @@ def evaluer(fenetres):
     par_titre = {c[1]: c for c in fenetres if c[1]}
     fautes = []
     for nom in QML:
-        if nom not in par_titre:
+        if nom not in par_titre and nom not in ABSENTES:
             fautes.append("la fenetre de test %s n'est pas apparue" % nom)
     if "T-maxi" in par_titre:
         zone = par_titre["T-maxi"][8]
@@ -427,9 +475,17 @@ def evaluer(fenetres):
             bas = c[3] + c[5]
             if bas > BAS_ATTENDU:
                 fautes.append("%s finit a %d, SOUS la barre (limite %d)" % (nom, bas, BAS_ATTENDU))
-            elif bas < BAS_ATTENDU:
+            elif ATTENDU[nom] == "grand" and bas < BAS_ATTENDU:
                 fautes.append("%s finit a %d : une bande vide de %d px au-dessus de la barre "
                               "(zone retranchee deux fois ?)" % (nom, bas, BAS_ATTENDU - bas))
+            if ATTENDU[nom] != "grand":
+                l, h = ATTENDU[nom]
+                # La taille du CONTENU : le cadre ajoute la barre de titre.
+                if (c[9], c[10]) != (l, h):
+                    fautes.append("%s est a taille fixe %dx%d et ressort en %dx%d : S l'a "
+                                  "etiree ou coupee" % (nom, l, h, c[9], c[10]))
+                if c[2] < 0 or c[2] + c[4] > LARGEUR or c[3] < 0:
+                    fautes.append("%s deborde de l'ecran (%d,%d)" % (nom, c[2], c[3]))
     # La barre : une surface sans titre, pleine largeur, collee en bas. Si sa
     # propre zone la repoussait, son bas ne vaudrait pas 1080.
     barres = [c for c in fenetres if c[1] == "" and c[4] == LARGEUR and c[5] >= HAUTEUR_BARRE
@@ -444,7 +500,8 @@ def evaluer(fenetres):
         for f in fautes:
             dire("ECHEC : " + f)
         return 1
-    dire("  kwin           : zone reservee a %d, les trois fenetres de test finissent a %d, "
+    dire("  kwin           : zone reservee a %d, les fenetres ordinaires finissent a %d, "
+         "les fenetres a taille fixe gardent leur taille au-dessus de la barre, "
          "la barre reste collee en bas" % (BAS_ATTENDU, BAS_ATTENDU))
     return 0
 

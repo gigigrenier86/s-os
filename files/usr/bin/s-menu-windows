@@ -202,10 +202,18 @@ done
 #
 # On ne parse pas le format Shell Link en entier — il a une demi-douzaine de
 # variantes, la moitie optionnelles, et une bibliotheque de plus serait une
-# dependance de plus. On cherche dans les octets le chemin absolu d'un .exe,
-# en ANSI et en UTF-16, et on garde le plus long : c'est le chemin complet
-# plutot qu'un fragment.
-lire_cible_lnk() {
+# dependance de plus. On cherche dans les octets les chemins absolus, en ANSI
+# et en UTF-16, et on les rend du plus long au plus court : c'est le chemin
+# complet plutot qu'un fragment, et l'appelant garde le premier qui existe.
+#
+# PAS SEULEMENT CEUX QUI FINISSENT PAR « .exe » — mesure du 2026-11-27.
+# L'installateur de Flyff (Inno Setup 5.2.3) pose un raccourci dont la cible
+# est « C:\FlyffUS\Flyff », sans extension : Windows le lance quand meme,
+# parce que CreateProcess ajoute « .exe » a un nom qui n'en a pas. L'ancien
+# motif exigeait « .exe » et ignorait ce raccourci SANS UN MOT — Flyff etait
+# installe (5,2 Go) et absent du menu comme du ciel. winemenubuilder, lui,
+# avait cree le dossier « Programs/FlyffUS » et rien dedans.
+lire_cibles_lnk() {
     python3 - "$1" <<'PY' 2>/dev/null
 import re
 import sys
@@ -217,23 +225,42 @@ except OSError:
 
 trouves = set()
 
-motif = (rb'[A-Za-z]:\\(?:[^\x00-\x1f\\/:*?"<>|]+\\)*'
-         rb'[^\x00-\x1f\\/:*?"<>|]+\.[eE][xX][eE]')
+# Au moins un element apres la lettre de lecteur : « C:\ » seul n'est pas une
+# cible.
+motif = rb'[A-Za-z]:\\(?:[^\x00-\x1f\\/:*?"<>|]+\\)*[^\x00-\x1f\\/:*?"<>|]+'
 for m in re.finditer(motif, donnees):
     trouves.add(m.group().decode("latin-1"))
 
 # La meme chose en UTF-16LE : un octet nul apres chaque caractere.
-motif16 = rb'[A-Za-z]\x00:\x00\\\x00(?:[^\x00]\x00)+?\.\x00[eE]\x00[xX]\x00[eE]\x00'
+motif16 = rb'[A-Za-z]\x00:\x00\\\x00(?:[^\x00\x01-\x1f]\x00)+'
 for m in re.finditer(motif16, donnees):
     try:
         trouves.add(m.group().decode("utf-16-le"))
     except (UnicodeDecodeError, ValueError):
         pass
 
-if trouves:
-    # Le plus long est le chemin complet, pas un fragment de nom de dossier.
-    print(max(trouves, key=len))
+for t in sorted(trouves, key=len, reverse=True):
+    print(t.rstrip("\\"))
 PY
+}
+
+# Un chemin Linux candidat -> le .exe qu'il designe, comme CreateProcess le
+# resoudrait : tel quel s'il finit par .exe, sinon nom + « .exe » quand le nom
+# n'a AUCUNE extension. La casse ne compte pas : Windows ne la distingue pas,
+# un installateur peut ecrire « Flyff » pour un fichier « FLYFF.EXE ».
+resoudre_exe() {
+    local p="$1" base dossier
+    [ -n "$p" ] || return 1
+    base="$(basename "$p")"
+    dossier="$(dirname "$p")"
+    case "${base,,}" in
+        *.exe) [ -f "$p" ] && { printf '%s\n' "$p"; return 0; }; return 1 ;;
+        *.*)   return 1 ;;
+    esac
+    [ -d "$dossier" ] || return 1
+    p="$(find "$dossier" -maxdepth 1 -type f -iname "$base.exe" -print -quit 2>/dev/null)"
+    [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
+    return 1
 }
 
 # Chemin Windows -> chemin Linux par dosdevices : c'est la table de
@@ -248,11 +275,14 @@ vers_linux() {
 
 if [ -d "$PREFIXE/drive_c" ]; then
     while IFS= read -r -d '' lnk; do
-        cible_win="$(lire_cible_lnk "$lnk")"
-        if [ -z "$cible_win" ]; then
+        exe=""
+        while IFS= read -r cible_win; do
+            exe="$(resoudre_exe "$(vers_linux "$cible_win")")" && break
+            exe=""
+        done < <(lire_cibles_lnk "$lnk")
+        if [ -z "$exe" ]; then
             IGNORES=$((IGNORES + 1)); continue
         fi
-        exe="$(vers_linux "$cible_win")"
         # Un desinstalleur n'a rien a faire dans le menu : l'utilisateur a
         # installe un logiciel, pas un desinstalleur.
         case "${exe,,}" in
@@ -262,6 +292,46 @@ if [ -d "$PREFIXE/drive_c" ]; then
     done < <(find "$PREFIXE/drive_c" -ipath '*start menu/programs*' \
                   -iname '*.lnk' -print0 2>/dev/null)
 fi
+
+# --------------------------------------------------------------------------
+# Retirer les lanceurs dont le programme a ete desinstalle
+# --------------------------------------------------------------------------
+# Releve du 2026-11-27 : Cursor, KDE Connect (deux), SmartGaGa et Song of War
+# avaient un lanceur au menu, et plus aucun fichier derriere — desinstalles
+# par leur propre desinstalleur, qui ne sait rien des lanceurs de S. Un clic
+# rendait une erreur. Le desinstalleur ne peut pas les retirer ; la moisson,
+# qui les a poses, le peut.
+#
+# Prudence, parce qu'un disque debranche ressemble a une desinstallation : on
+# ne retire que si l'ancetre existant le plus proche du programme vit dans le
+# dossier personnel (toujours monte). Un programme sur ~/Disque, la Seagate ou
+# une cle n'est jamais retire. Et rien n'est retire si le Windows de S lui-meme
+# manque — un prefixe absent n'est pas un logiciel desinstalle.
+RETIRES=0
+retirer_les_morts() {
+    local f ligne chemin ancetre maison
+    [ -d "$PREFIXE/drive_c/windows" ] || return 0
+    maison="$(readlink -f "$HOME")"
+    for f in "$S_LANCEURS"/s-windows-*.desktop; do
+        [ -f "$f" ] || continue
+        grep -qx 'X-S-Monde=Windows' "$f" || continue
+        ligne="$(grep -m1 '^Exec=' "$f")"
+        # Seulement la forme que poser_lanceur ecrit, sans echappement : un
+        # chemin qu'on devrait decoder est un chemin qu'on pourrait mal lire.
+        [[ "$ligne" =~ ^Exec=/usr/bin/s-ouvrir-exe\ \"([^\"\\\$\`]+)\"$ ]] || continue
+        chemin="${BASH_REMATCH[1]}"
+        [ -e "$chemin" ] && continue
+        ancetre="$chemin"
+        while [ ! -e "$ancetre" ] && [ "$ancetre" != "/" ]; do
+            ancetre="$(dirname "$ancetre")"
+        done
+        ancetre="$(readlink -f "$ancetre")"
+        case "$ancetre/" in "$maison"/*) ;; *) continue ;; esac
+        rm -f "$f" && RETIRES=$((RETIRES + 1))
+        echo "s-menu-windows : $(basename "$f") retire — $chemin n'existe plus" >&2
+    done
+}
+retirer_les_morts
 
 s_rafraichir_menu
 
@@ -287,7 +357,7 @@ if [ "$SILENCIEUX" -eq 0 ]; then
         s_dire "Menu Windows" \
                "Aucun raccourci trouve dans le Windows de S." dialog-warning
     else
-        s_dire "Menu Windows" "$POSES raccourci(s) a jour, dont $NEUFS nouveau(x)."
+        s_dire "Menu Windows" "$POSES raccourci(s) a jour, dont $NEUFS nouveau(x)$([ "$RETIRES" -gt 0 ] && printf ', %s retire(s) — programme desinstalle' "$RETIRES")."
     fi
 fi
 

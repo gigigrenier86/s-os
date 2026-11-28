@@ -8,6 +8,38 @@ Interface en français.
 
 ---
 
+## 2026-11-27 — Flyff : installé depuis le 24 et absent du menu, un raccourci sans « .exe », et S qui étirait les fenêtres à taille fixe
+
+*Heures locales (EST). Demande : « load wizard et l'alchimiste et fais l'installation de Flyff, vérifie tout le processus et apprend, corrige, comprend et committe dans grimoire et dans S ». Machine bootée sur `44.20261120.03d906e` depuis le 2026-11-19 22:20 (le correctif de la barre est donc vivant) ; un `44.20261121.03d906e` (même commit, rebâti par `uupd`) attend en file.*
+
+**L'installation avait déjà réussi.** `C:\FlyffUS` (5,2 Go), `unins000.exe` du 2026-11-24 18:02, raccourcis du menu Démarrer posés à 18:18 — l'installateur (Inno Setup 5.2.3) est allé au bout ce jour-là. Ce qui manquait : **aucune icône S, ni au menu ni au ciel.**
+
+**Défaut 1 — une cible de raccourci sans extension (mesuré).** `FlyffUS.lnk` vise `C:\FlyffUS\Flyff`, **sans `.exe`** (lu octet par octet : ANSI et UTF-16, aucun `.exe`). Windows le lance quand même : `CreateProcess` ajoute `.exe` à un nom qui n'a aucune extension. Le lecteur de `.lnk` de `s-menu-windows` exigeait `.exe` dans son motif → raccourci compté « ignoré », **sans un mot**. winemenubuilder avait buté au même endroit : `applications/wine/Programs/FlyffUS/` existe, **vide**.
+- **Corrigé :** `lire_cibles_lnk` rend tous les chemins absolus (plus long d'abord), `resoudre_exe` garde le premier qui désigne un vrai `.exe` — tel quel, ou nom + `.exe` si le nom n'a aucune extension, casse ignorée. Comparé à l'ancien sur les **13 raccourcis réels** du préfixe : mêmes cibles pour les 12 autres, et Flyff résolu en `C:\FlyffUS\Flyff.exe`. Moisson rejouée depuis le dépôt : lanceur `s-windows-8c519cff5a93` posé, avec la vraie icône extraite du `.exe`. Grimoire mis à jour (`windows-lire-cible-lnk.sh`, seconde `PREUVE:`), garde `grep` dans `40-coutures.sh`.
+
+**Défaut 2 — des lanceurs morts au menu (mesuré).** Cinq lanceurs pointaient vers des programmes désinstallés : Cursor, KDE Connect ×2, SmartGaGa, Song of War. Un désinstalleur Windows ne sait rien des lanceurs de S. `s-menu-windows` les retire désormais (`retirer_les_morts`) — **seulement** quand l'ancêtre existant le plus proche du programme vit dans le dossier personnel (un disque débranché n'est pas une désinstallation) et jamais si le préfixe lui-même manque. Rejoué : les cinq retirés, PURPLE / RecompLauncher / PC Boost intacts. Garde `grep` dans `40-coutures.sh`.
+
+**Défaut 3 — `fenetres.js` étirait les fenêtres à taille fixe (mesuré dans les deux bancs).** La fenêtre principale du client de patch de Flyff (MFC 32 bits sous Wine, `resizeable=false`) a été portée à **1920×1028** par `agrandir()` : bande blanche, puis l'image de la fenêtre d'en dessous à travers — Wine ne repeint pas une place qu'il n'a pas demandée. **Le banc kwin du 2026-11-19 l'avait déjà relevé sans que personne le lise** : sa fenêtre fixe de 1000×1040 ressortait en `0,0 1920x1028`, et je l'ai comptée comme réussite parce que le banc ne regardait que le bas. Second volet : `borner()` *raccourcissait* une fenêtre à taille fixe née trop bas — Wine coupe alors son bas, c'est-à-dire la rangée de boutons d'un assistant.
+- **Corrigé :** `estAgrandissable` refuse `resizeable === false` ; `borner()` *déplace* (entière, au-dessus de la barre, et dans la largeur de l'écran) ce qui est à taille fixe, dialogue ou modal, au lieu de le raccourcir.
+- **Éprouvé dans les deux sens.** `banc-fenetres.js` (kwin de carton) : nouveau → vert ; ancien → « assistant 500×400 ressorti en 500×228 » et « fenêtre fixe étirée en 1920×1028 ». `verifier-kwin.py` (vrai kwin, **Xwayland ajouté**, une fenêtre fixe 1000×700 et une boîte X11 282×89 demandée en 1638,1016) : nouveau → vert ; ancien → « T-installateur 1000×700 ressort en 1920×982 ». Le banc compare désormais la taille du **contenu** (`clientGeometry`) : le cadre ajoute 46 px de titre.
+
+**Une hypothèse retirée, et c'est un bon résultat.** J'ai d'abord écrit que les boîtes de dialogue n'étaient « jamais bornées à leur naissance ». **Faux** : `suivreGeometrie` finit déjà par `borner(f)` ; le banc l'a montré (l'ancien script remontait une boîte de 89 px née en 1016). L'appel que j'avais ajouté était redondant, il est retiré.
+
+**Ce que la session a montré du lancement, dans l'ordre.**
+1. `Flyff.exe` = le client de patch (MFC100, i386, sans moteur web). Il lance `Updater.exe myunglang`, télécharge `list.txt` (**version 58, 37 141 entrées**) et `NewFlyff.exe`, puis demande « Execute the patch client again » ; OK pressé (`xdotool`, la fenêtre est X11), il s'est remplacé et relancé.
+2. Les « `DeleteResourceFile is Failed [2]` » de son journal (`Log/PatchClient_*.log`) sont des fichiers absents à supprimer : **bénins**.
+3. Le patch **réécrit les fichiers en leur remettant leur date d'origine** (2023) : `find -newermt` ne voit rien, il faut `-newerct`. Environ 5 fichiers/s, ~300 Ko/s depuis un serveur HTTP de Google Cloud.
+4. **Son interface ne montre que l'image de fond** — ni barre de progression ni bouton — même rendue à 1280×768. Cause non établie.
+
+**Ce qui n'est PAS établi :**
+- **Pourquoi la boîte de Flyff est restée en `1638,1016`** (bas à 1105, bouton OK sous le bord), d'après `wmctrl`. kwin ne la listait plus quand je l'ai interrogé ; dans le banc, kwin remonte lui-même une boîte X11 posée là. *Hypothèse :* Wine la place après coup, par un chemin que ni kwin ni `borner()` ne voient. *Mesure qui trancherait :* au prochain affichage, relever sa géométrie côté kwin (`frameGeometry`) en même temps que côté X (`xwininfo`).
+- **Pourquoi l'interface du patcheur est vide.**
+- **Le jeu lui-même (`Neuz.exe`) n'a pas encore démarré** à l'écriture de ces lignes : le patch tourne (7 053 fichiers, 542 Mo à 20:14). Le dossier `GameGuard/` (nProtect, `npggNT64.des`, `GameMon64.des`) est la limite 1 de ce fichier ; seule la mesure dira si ce Flyff l'exige au démarrage.
+- **Le correctif de `fenetres.js` tourne à chaud dans la session** (rechargé depuis le dépôt sous le nom `s-fenetres`) ; il n'est pas dans l'image.
+- **Piège payé :** ma surveillance cherchait `pgrep -f 'Neuz.exe'` — elle s'est trouvée elle-même, et a annoncé un démarrage du jeu qui n'avait pas eu lieu. `pgrep -x`.
+
+---
+
 ## 2026-11-19, nuit — attraper ces bogues avant l'utilisateur : un vrai kwin dans la construction, et les fondations Windows posées d'office
 
 *Heures locales (EST). Le correctif de la soirée (`cb2a875`) est construit, publié et signé (CI `44655515279` verte, `44.20261120.cb2a875`, `sha256:f8cd1597…`, `cosign verify` code 0) — **pas déployé**. La machine a redémarré à 20:38 sur l'ancienne image (`b8c0759`). Le but de S, dit ce soir par l'utilisateur : « mon propre OS avec lequel je peux tout faire sans me casser la tête » — d'où ces deux chantiers, qu'il a choisis (« 1 et 2 »).*

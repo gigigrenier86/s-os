@@ -53,7 +53,8 @@ function fenetre(spec) {
         noBorder: !!spec.noBorder,
         popupWindow: false, tooltip: false, notification: false,
         dock: false, splash: false, utility: false,
-        dialog: false, modal: false,
+        dialog: !!spec.dialog, modal: false,
+        resizeable: spec.resizeable !== false,
         maximized: false, maximizeMode: 0,
         closed: signal(), captionChanged: signal(), minimizedChanged: signal(),
         skipTaskbarChanged: signal(), fullScreenChanged: signal(),
@@ -281,10 +282,69 @@ function verifierLaZone(zoneMax, nom) {
 verifierLaZone(ZONE_RESERVEE, "zone reservee par kwin");
 verifierLaZone(undefined, "aucune zone reservee");
 
+// ── Les naissances : un assistant a taille fixe, une fenetre a taille fixe ─
+// 2026-11-27, Flyff sous Wine : la fenetre principale du client de patch,
+// a taille fixe, etait etiree en 1920x1028 par agrandir() — Wine ne repeint
+// pas la place qu'on lui impose. Et borner() RACCOURCISSAIT un assistant a
+// taille fixe ne trop bas : Wine coupe le bas, ses boutons disparaissent.
+
+function jouerNaissances() {
+    const ecritures = [];
+    const fenetres = [];
+    const windowAdded = signal();
+    const workspace = {
+        windowList() { return fenetres.slice(); },
+        activeWindow: null,
+        clientArea(zone, f) { return (zone === 2 && f.zoneMax) ? f.zoneMax : f.ecran; },
+        raiseWindow() {},
+        windowActivated: signal(), windowAdded,
+        windowRemoved: signal(), screensChanged: signal()
+    };
+    vm.runInNewContext(source, {
+        workspace, KWin: { FullScreenArea: 1, MaximizeArea: 2 },
+        callDBus() {}, console
+    }, { filename: chemin });
+    const neuves = [
+        fenetre({
+            internalId: "boite", resourceClass: "steam_proton", caption: "Setup",
+            dialog: true, normalWindow: false, resizeable: false,
+            x: 700, y: 800, width: 500, height: 400,
+            ecran: ECRAN_PLEIN, zoneMax: ZONE_RESERVEE, ecritures
+        }),
+        fenetre({
+            internalId: "fixe", resourceClass: "steam_proton", caption: "FLYFF",
+            resizeable: false,
+            x: 0, y: 0, width: 1280, height: 768,
+            ecran: ECRAN_PLEIN, zoneMax: ZONE_RESERVEE, ecritures
+        }),
+        fenetre({
+            internalId: "souple", resourceClass: "kate", caption: "Souple",
+            x: 300, y: 200, width: 800, height: 500,
+            ecran: ECRAN_PLEIN, zoneMax: ZONE_RESERVEE, ecritures
+        })
+    ];
+    for (const f of neuves) { fenetres.push(f); windowAdded.feu(f); }
+    return { fenetres, ecritures };
+}
+
+(function verifierLesNaissances() {
+    const essai = jouerNaissances();
+    if (!presque(geometrieDe(essai, "boite"), 700, 628, 500, 400))
+        rater("un assistant a taille fixe ne sous la barre n'est pas remonte ENTIER ("
+              + JSON.stringify(geometrieDe(essai, "boite")) + ", attendu 700,628 500x400)");
+    if (geometrieDe(essai, "fixe") !== null)
+        rater("une fenetre a taille fixe a ete etiree ou deplacee ("
+              + JSON.stringify(geometrieDe(essai, "fixe")) + ")");
+    if (!presque(geometrieDe(essai, "souple"), 0, 0, 1920, 1028))
+        rater("une fenetre ordinaire ne s'ouvre plus en grand ("
+              + JSON.stringify(geometrieDe(essai, "souple")) + ")");
+})();
+
 if (echecs.length) {
     console.error("banc fenetres : " + echecs.length + " echec(s)");
     process.exit(1);
 }
 console.log("banc fenetres : le debranchement est rattrape, les deux kwin ; "
-            + "le bas utile est 1028 avec ou sans zone reservee");
+            + "le bas utile est 1028 avec ou sans zone reservee ; un assistant ne sous la "
+            + "barre remonte entier, une fenetre a taille fixe garde sa taille");
 
