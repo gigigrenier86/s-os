@@ -26,9 +26,10 @@
 # l'empreinte se lit dans l'API des releases
 # (api.github.com/repos/elripalda/RecompLauncher/releases, champ « digest »).
 #
-# LES DONNEES NE SONT PAS TOUCHEES : le lanceur natif range les siennes dans
-# ~/.local/share/, la bibliotheque de jeux de la version Windows (C:\Recomp
-# Library, dans le Windows de S) reste ou elle est.
+# LES DONNEES NE SONT PAS TOUCHEES : la bibliotheque de jeux de la version
+# Windows (C:\Recomp Library, dans le Windows de S) reste ou elle est. Ou le
+# lanceur natif range les siennes n'est PAS mesure : ~/.local/share/ est la
+# convention de Tauri, une inference — il n'a jamais ete lance sur S.
 set -euxo pipefail
 
 VERSION="0.90.0-beta.17"

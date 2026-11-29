@@ -74,9 +74,14 @@ kwriteconfig6 --file /etc/xdg/dolphinrc --group General --key GlobalViewProps tr
 install -d /etc/skel/.local/share/dolphin/view_properties/global
 kwriteconfig6 --file /etc/skel/.local/share/dolphin/view_properties/global/.directory \
     --group Settings --key HiddenFilesShown true
+# kwriteconfig6 CREE ce fichier en 0600 (mesure sur l'image du 2026-11-28) ; les
+# deux autres existaient deja et gardent leur 0644. Sans effet pour un compte
+# neuf, qui en devient proprietaire — mais le reste de /etc/skel est en 0644.
+chmod 0644 /etc/skel/.local/share/dolphin/view_properties/global/.directory
 grep -qx 'Show hidden files=true' /etc/xdg/kdeglobals \
     && grep -qx 'GlobalViewProps=true' /etc/xdg/dolphinrc \
     && grep -qx 'HiddenFilesShown=true' /etc/skel/.local/share/dolphin/view_properties/global/.directory \
+    && [ "$(stat -c %a /etc/skel/.local/share/dolphin/view_properties/global/.directory)" = 644 ] \
     || { echo "ECHEC : les dossiers caches ne sont pas montres par defaut." >&2; exit 1; }
 echo "  dossiers caches : montres par defaut (dialogues, Dolphin, nouveaux comptes)"
 
