@@ -8,6 +8,55 @@ Interface en français.
 
 ---
 
+## 2026-11-29 — relecture complète : ce qui reste à finir, et 35 Go rendus au disque
+
+*Heures locales (EST). Demande : « relis tout et fais-moi une liste de ce qui doit être terminé avant de se lancer dans quoi que ce soit d'autre ». Machine bootée sur `44.20261128.633d76f` depuis le 2026-11-28 à 01:14 ; `6f5e2ab` (doc + 2 paquets) en file, tirée par `uupd` cette nuit. Toujours la M720q : le changement de tour du 2026-11-13 n'a pas eu lieu.*
+
+**Trois réserves du carnet tombent, mesurées aujourd'hui :**
+- **`fenetres.js`, `s-windows`, `s-menu-windows`, `s-ouvrir-exe`, `s-chrome` et `Barre.qml`** sont identiques dans `/usr` et dans le dépôt. Les correctifs du 2026-11-19 et du 2026-11-27 sont donc dans l'image qui tourne.
+- **Le banc kwin a mesuré sur un runner GitHub** (run `46100070980`, voir la section du 2026-11-19, nuit). Seul manque Xwayland, absent du runner.
+- **`uupd` a tourné sous la politique qui exige la signature** : le 2026-11-29 à 04:11, `Fetching ostree-image-signed:…`, image `c3618cb8…` mise en file. C'était la question 36 de `TODO.md`.
+
+**`/var` était plein à 96 % (11 Go libres).** Le 2026-11-04, `bootc upgrade` avait refusé de tourner avec 6,7 Go libres. Les ~85 Go introuvables par l'utilisateur ont été relevés en root :
+- **`/sysroot/ostree` : 23 Go de dépôt et 21 Go de déploiements.** C'est normal pour trois images.
+- **`/var/lib/containers/storage` : 30 Go.** Le même `du` lancé par l'utilisateur rendait **284 Ko** : il ne pouvait pas y descendre. *Un `du` sans droits sur un dossier root ne dit pas « je ne peux pas voir », il rend un petit nombre*, la même famille que le faux « succès » de `systemctl --user show`. Il y avait deux images de construction locale, `s-os:latest` (3 mois, 18,4 Go) et `bazzite:stable` (6 semaines, 11,6 Go), sans aucun conteneur : ce sont les restes que le carnet signalait déjà le 2026-11-04.
+
+**Retiré avec l'accord de l'utilisateur :**
+- les deux images podman ;
+- `GE-Proton11-12`, devenu inutile : l'image vise désormais `GE-Proton11-14`, qui tourne, et aucun préfixe ni réglage Steam ne désignait 11-12 ;
+- `Flyff_US.exe` (Flyff est désinstallé) ;
+- l'excédent du journal (3,5 → 1,0 Go).
+
+**`/var` passe de 11 à 46 Go libres (80 %).** *Piège payé :* `journalctl --vacuum-size` imprime une ligne par dossier, et la dernière (« freed 0B ») concerne le dossier parent. Lire `journalctl --disk-usage` après coup.
+
+**Une fuite qui reviendra : chaque nouvelle version de GE-Proton laisse l'ancienne sur le disque** (11-7, 11-9, 11-11, puis 11-12, soit 1,6 Go chacune). S suit toujours la dernière version publiée. Le correctif évident, retirer l'ancienne dans `s-windows --preparer` une fois la nouvelle en marche, **n'est pas écrit**.
+
+**Petits gestes fermés :**
+- **Le relais `~/.local/bin/kfmclient` est retiré**, déplacé dans le scratchpad de la session plutôt qu'effacé. `xdg-open` lancé avec l'environnement exact de `s-constellation` ouvre bien Vivaldi sur Debian, vu par `lister_fenetres_reelles`.
+- **`38-partage-windows.sh` pose `.directory` de `/etc/skel` en 0644**, avec une garde. Mesuré : `kwriteconfig6` crée un fichier **neuf** en 0600, et la garde échoue bien sur 0600.
+- **Le commentaire de `54-recomplauncher.sh`** ne présente plus `~/.local/share/` comme un fait.
+- Le balayage par motif passe : 48 contrôles verts.
+
+**Ce qui reste, dans l'ordre :**
+1. **Ce qui est livré mais jamais vu sur une vraie fenêtre :**
+   - la barre qui réserve sa place et les fenêtres à taille fixe, sur une fenêtre Wine et sur Dolphin ;
+   - la manette Xbox dans RecompLauncher : `winebus` tourne (`RUNNING`), mais aucune réaction n'a été vue ;
+   - un clic sur un lien dans PURPLE.
+2. **Ce qui attend l'accord de l'utilisateur :**
+   - le premier lancement du RecompLauncher natif (aucun dossier de données n'existe, il n'a jamais tourné) ;
+   - la pose des fondations Windows sur un préfixe neuf.
+3. **Ce qu'il décide :**
+   - **La nouvelle tour est-elle toujours prévue ?** Les barrettes sont des SO-DIMM ; l'ISO n'a jamais démarré ; la seule copie du dossier personnel est sur la Seagate débranchée, prise à chaud le 2026-11-13.
+   - **PcBoost : 16 fichiers modifiés jamais commités depuis août**, dans `~/Projets/PcBoost` (remote GitHub, branche `pilotes-controles-installation`).
+   - Les six jeux de RecompLauncher ; « tout visible » ou non ; fcitx5 ; la RAM ; les questions 12 et 18 à 40 de `TODO.md`.
+
+**Non prouvé :**
+- Les deux corrections de construction n'ont pas encore tourné en CI.
+- Le clic dans PURPLE n'a pas été fait.
+- Le Proton retiré l'a été parce que rien ne le désignait ; aucun jeu Steam n'a été relancé pour le confirmer.
+
+---
+
 ## 2026-11-27 — Flyff : installé depuis le 24 et absent du menu, un raccourci sans « .exe », et S qui étirait les fenêtres à taille fixe
 
 *Heures locales (EST). Demande : « load wizard et l'alchimiste et fais l'installation de Flyff, vérifie tout le processus et apprend, corrige, comprend et committe dans grimoire et dans S ». Machine bootée sur `44.20261120.03d906e` depuis le 2026-11-19 22:20 (le correctif de la barre est donc vivant) ; un `44.20261121.03d906e` (même commit, rebâti par `uupd`) attend en file.*
@@ -39,7 +88,7 @@ Interface en français.
 - **Et la trace dit où, mesuré à 22 h 38 (`WINEDEBUG=+process,+service,fixme+all,warn+seh`, connexion réelle de l'utilisateur) :** `cef.exe` lance `neuz.exe /code:<jeton>` → `Neuz.exe` lance `GameGuard.des` et `GameMon.des` → `GameMon.des` (32 bits) lance `GameMon64.des` → celui-ci appelle **`NtLoadDriver(...\Services\GGKernel64)`** pour charger `C:\FlyffUS\GameGuard\GGKernel64.sys` (service de type 1, pilote noyau ; le fichier est effacé après l'essai) → `fixme:ntdll:NtLoadDriver … stub!` dans GE-Proton11-12 → `GameGuard.des` sort en **1877** → `ggerror.des 114`. C'est le mur de la limite 1, cette fois mesuré et non supposé. Même si Wine chargeait le pilote (dans `winedevice`, sur son `ntoskrnl` en espace utilisateur), le [bug Wine 53078](https://bugs.winehq.org/show_bug.cgi?id=53078) montre ce même GameGuard finir en `STATUS_UNSUCCESSFUL`. Les précédents où GameGuard passe sous Proton (PSO2 2022, Helldivers 2 2024) ne chargeaient visiblement pas ce pilote ; celui de Flyff l'exige. **Neutraliser GameGuard n'est pas une option** (contournement d'anti-triche, bannissement). Restent : Flyff Universe (navigateur), une vraie machine virtuelle Windows (non mesuré ; `CONFIG_DRM_I915_GVT=y` et `KVMGT` sont dans le noyau, mais 3,5 Go libres et la détection de VM de GameGuard sont deux inconnues), ou un serveur privé sans GameGuard (décision de l'utilisateur, comme pour Lineage II en 2026-08).
 - **Place libérée, accord de l'utilisateur (« oui libère la place »), 22 h 50 :** les trois Proton inutilisés supprimés (aucun préfixe de S ne les visait ; seul `steamapps/compatdata/0`, 342 Mo, pointait sur 11-11 — il passera à la version présente au prochain usage), FlyffUS désinstallé par son propre `unins000.exe /VERYSILENT`, puis les restes de GameGuard retirés à la main (dossier `GameGuard/`, `syswow64/GameMon.des`, services `npggsvc` et `GGKernel64`). `/var` : **3,5 → 14 Go libres**. La moisson du dépôt a retiré le lanceur mort d'elle-même (`retirer_les_morts`, rejoué sur un vrai désinstallé), l'étoile a été ôtée de `placees.json`.
 - **Flyff Universe posé** — lanceur personnel `~/.local/share/applications/s-flyff-universe.desktop` (`vivaldi --app=https://universe.flyff.com/play`), icône du site (une étoile, 512 px) dans `~/.local/share/icons`, classe **mesurée** `vivaldi-universe.flyff.com__play-Default`, étoile posée au ciel ; `composer_etoiles()` la rend avec sa vraie image. Hors image à dessein : l'icône est la marque de Gala Lab, le dépôt est public.
-- **Le correctif de `fenetres.js` tourne à chaud dans la session** (rechargé depuis le dépôt sous le nom `s-fenetres`) ; il n'est pas dans l'image.
+- ~~**Le correctif de `fenetres.js` tourne à chaud dans la session** (rechargé depuis le dépôt sous le nom `s-fenetres`) ; il n'est pas dans l'image.~~ **Il y est depuis le démarrage du 2026-11-28 à 01:14 sur `633d76f`** : `/usr/lib/s/fenetres.js` identique au dépôt octet pour octet (relevé le 2026-11-29).
 - **Piège payé :** ma surveillance cherchait `pgrep -f 'Neuz.exe'` — elle s'est trouvée elle-même, et a annoncé un démarrage du jeu qui n'avait pas eu lieu. `pgrep -x`.
 
 ---
@@ -59,7 +108,7 @@ Interface en français.
 - **Les polices Segoe ne sont pas enchaînées** : elles s'empruntaient à un Windows monté, et il n'y en a plus (limite 6, corrigée ce soir).
 
 **Ce qui n'est PAS établi :**
-- **`verifier-kwin.py` n'a jamais tourné sur un runner GitHub.** Le conteneur `fedora:45` en est l'approximation la plus proche faite ici ; la prochaine CI dira s'il mesure ou s'il saute (chercher « banc kwin » dans le journal, avec `gh api --allow-escape-sequences …/jobs/<id>/logs`).
+- ~~**`verifier-kwin.py` n'a jamais tourné sur un runner GitHub.**~~ **Il a mesuré, pas sauté, sur le runner du 2026-11-28 (run `46100070980`)** : zone maximisable à 1028, fenêtres ordinaires à 1028, barre `0,608 1920x472 layer=9`. **Une moitié manque : « Xwayland absent du banc — T-boite-x11 non vérifiée »** ; la boîte X11 n'est éprouvée qu'ici, pas en CI. Texte d'origine : le conteneur `fedora:45` en est l'approximation la plus proche faite ici ; la prochaine CI dira s'il mesure ou s'il saute (chercher « banc kwin » dans le journal, avec `gh api --allow-escape-sequences …/jobs/<id>/logs`).
 - **Aucune vraie pose de fondations sur un préfixe neuf** n'a été rejouée (dix minutes, plusieurs Go, 12 Go libres sur `/var`) — seul le chemin de décision l'est, par doublure.
 - Le banc ne voit ni vrais menus de la barre, ni fenêtre Wine réelle, ni GPU.
 
@@ -389,7 +438,7 @@ Bruit relevé au boot −1 (**non comparé** à un démarrage Fedora 44) : `fail
 
 | Quoi | Où | Pourquoi / à faire |
 |---|---|---|
-| relais `kfmclient` → `kde-open` | `~/.local/bin/kfmclient` (11-04 23:59) | liens de PURPLE ; **à supprimer** quand l'image avec `KDE_SESSION_VERSION=6` est bootée |
+| relais `kfmclient` → `kde-open` | `~/.local/bin/kfmclient` (11-04 23:59) | liens de PURPLE ; ~~**à supprimer** quand l'image avec `KDE_SESSION_VERSION=6` est bootée~~ **retiré le 2026-11-29** (déplacé dans le scratchpad de la session, pas effacé) |
 | lien `~/Disque C` | `~/Disque C` → `~/.local/share/S/windows/drive_c` | recréé par `s-coquille` après déploiement |
 | réglages d'affichage | `~/.config/dolphinrc` (`[General] GlobalViewProps=true`), `~/.local/share/dolphin/view_properties/global/.directory` (`HiddenFilesShown=true`), `~/.config/kdeglobals` (`[KFileDialog Settings] Show hidden files=true`) | dossiers cachés visibles |
 | ROM copiée | `…/AppData/Roaming/SuperMarioWorldRemastered/baserom.sfc` | l'original reste dans `~/Téléchargements` |
@@ -421,6 +470,7 @@ L'image de conteneur `fedora:45` (198 Mo) était déjà dans le stockage podman 
       et `--user`** ; `ps -o cputimes,etimes -p $(pgrep -x s-constellation)` ; `journalctl -b -p 3 | head`. Puis Android (`systemctl is-active s-android.service`), `s-windows.service`, fcitx5.
    3. **Les liens de PURPLE** : `tr '\0' '\n' < /proc/$(pgrep -x s-constellation)/environ | grep KDE_SESSION_VERSION` doit donner `=6`, idem `systemctl --user show-environment`.
       **Alors seulement** supprimer le relais `~/.local/bin/kfmclient`, puis `xdg-open https://www.debian.org/` doit encore ouvrir Vivaldi ; puis faire cliquer un lien dans PURPLE.
+      **Fait le 2026-11-29, sauf le clic dans PURPLE :** `=6` relevé dans les deux environnements, relais retiré, `xdg-open` lancé avec l'environnement exact de `s-constellation` → fenêtre Vivaldi « Debian -- Le système d'exploitation universel », vue par `lister_fenetres_reelles`.
    4. **`~/Disque C`** existe (recréé par `s-coquille`) ; Dolphin montre les dossiers cachés ; menu : l'entrée native « RecompLauncher » et l'ancienne (renommée « RecompLauncher
       (Windows) » seulement après le prochain `.exe` lancé par `s-ouvrir-exe`).
    5. **Première exécution du RecompLauncher natif — avec l'accord de l'utilisateur** : le lancer depuis le menu, puis mesurer :
@@ -7713,7 +7763,7 @@ module Android ».
 
 ---
 
-## Où on en est — 2026-08-26, soir
+## Où on en est — 2026-08-26, soir *(dépassé : l'état courant est dans la section datée la plus récente, en tête de ce fichier)*
 
 **Android tourne, les deux disques sont entiers à S, et le dossier partagé fait
 enfin l'aller-retour.** Trois choses aussi : le dépôt vit désormais **sur la
@@ -7908,7 +7958,7 @@ c'est la première fois qu'elle tient debout.
   à 19 h 19, sous la politique qui exige — `Fetching ostree-image-signed:…`,
   21 couches, 2,8 Go — et la machine a redémarré sur ce déploiement à 19 h 23.
   Voir la section de 19 h 23.
-- **`uupd` n'a toujours pas tourné sous la politique qui exige** — son dernier
+- **(Réglé : `uupd` a tiré `ostree-image-signed` le 2026-11-29 à 04 h 11 et mis l'image en file — voir la section du 2026-11-29.)** `uupd` n'a toujours pas tourné sous la politique qui exige — son dernier
   passage automatique date de 04 h 09, avant que la politique ne devienne
   stricte. Mais `bootc upgrade`, qui passe par le même `policy.json`, **vient
   de le faire pour de vrai** — pas à froid par `skopeo`. Voir la section de
@@ -10075,7 +10125,7 @@ mesure rien.**
 
 ### Ce que cette passe ne prouve pas
 
-- **`uupd` n'a pas encore tourné sous cette politique.** Le sens de sa mise à
+- ~~**`uupd` n'a pas encore tourné sous cette politique.**~~ **Il a tourné : le 2026-11-29 à 04 h 11, `Fetching ostree-image-signed:…`, image `c3618cb8…` mise en file** (journal d'`uupd`). Texte d'origine : le sens de sa mise à
   jour est prouvé à froid par `skopeo`, avec le même fichier de politique — mais
   le passage réel de 4 h n'a pas eu lieu. C'est la dernière chose à regarder,
   et elle se regarde toute seule demain matin.

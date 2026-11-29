@@ -285,7 +285,7 @@ soir (et son addendum du lendemain).
 33. Une seule chose à finir cette semaine — laquelle ?
 34. Stabiliser l'existant vs. ajouter du neuf — où est le curseur en ce moment ?
 35. Un chantier abandonné en cours de route qu'il voudrait reprendre ?
-36. `uupd` sous la politique de signature stricte n'a jamais tourné pour de vrai — forcer un test cette nuit, ou attendre que ça arrive naturellement ?
+36. ~~`uupd` sous la politique de signature stricte n'a jamais tourné pour de vrai — forcer un test cette nuit, ou attendre que ça arrive naturellement ?~~ **Sans objet : c'est arrivé tout seul**, le 2026-11-29 à 04 h 11 (`ostree-image-signed`, image mise en file). Voir CLAUDE.md, 2026-11-29.
 
 **Vision à plus long terme**
 37. D'autres personnes utiliseront S un jour, ou projet strictement personnel ?
