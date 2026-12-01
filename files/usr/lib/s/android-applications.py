@@ -137,6 +137,34 @@ class Synchroniseur:
     def __init__(self):
         self.premier_passage = True
         self.plateforme = None
+        self.orphelin_vu = 0
+
+    def veiller_affichage(self):
+        """Redemarre Android si son affichage a redemarre seul.
+
+        Voir android_plateforme.affichage_orphelin (panne du 2026-11-30). On
+        attend DEUX constats d'affilee, soit trente secondes : si Android se
+        relance de lui-meme (zygote, puis system_server), il a le temps de le
+        faire, et l'on ne redemarre jamais un conteneur qui se soigne seul."""
+        if not ap.service_actif() or not ap.affichage_orphelin():
+            self.orphelin_vu = 0
+            return
+        self.orphelin_vu += 1
+        if self.orphelin_vu < 2:
+            logging.warning("affichage d'Android relance sans system_server : on observe")
+            return
+        self.orphelin_vu = 0
+        logging.warning("affichage d'Android orphelin : redemarrage du conteneur")
+        try:
+            subprocess.Popen(["notify-send", "-a", "S", "Android",
+                              "L'affichage d'Android a planté. Android redémarre."],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError:
+            pass
+        self.plateforme = None
+        if not ap.service_commander("restart", 90):
+            logging.error("redemarrage d'Android refuse")
 
     def _plateforme(self):
         if self.plateforme is not None:
@@ -242,6 +270,7 @@ def servir(sync):
                 logging.info("service %s enregistre", NOM_MONITEUR)
 
     def periodique():
+        sync.veiller_affichage()
         sync.tout()
         return True
 

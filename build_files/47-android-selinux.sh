@@ -125,6 +125,15 @@ test -f /usr/share/polkit-1/rules.d/50-s-android.rules \
     || { echo "ECHEC : la regle polkit du demarrage sans mot de passe est absente." >&2; exit 1; }
 echo "demarrage automatique et icones Android : fichiers verifies presents."
 
+# L'AFFICHAGE ORPHELIN (panne du 2026-11-30) : le compositeur de Waydroid et
+# SurfaceFlinger relances seuls, system_server reste sur un ecran perdu, et
+# plus aucune application ne s'ouvre, sans un mot. Le demon d'icones le
+# surveille et redemarre Android ; sans cet appel, la panne revient muette.
+grep -qF 'sync.veiller_affichage()' /usr/lib/s/android-applications.py \
+    && grep -qF 'def affichage_orphelin' /usr/lib/s/android_plateforme.py \
+    || { echo "ECHEC : la surveillance de l'affichage d'Android a disparu." >&2; exit 1; }
+echo "affichage d'Android : surveille, redemarre s'il reste orphelin."
+
 # Meme raisonnement que s-android-presse-papiers.service : activee pour
 # chaque compte des la construction, sans effet tant qu'aucune session
 # graphique (graphical-session.target) n'existe.

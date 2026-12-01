@@ -280,6 +280,53 @@ def service_actif():
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
+def _debut_dans_conteneur(nom):
+    """Le moment de demarrage (en tops d'horloge depuis l'allumage) du
+    processus « nom » du conteneur Android, ou None. Lu dans /proc de l'hote,
+    sans aucun droit : le conteneur partage le noyau, et ses processus se
+    reconnaissent a leur cgroup « lxc.payload.android »."""
+    for entree in os.listdir("/proc"):
+        if not entree.isdigit():
+            continue
+        try:
+            with open("/proc/%s/comm" % entree) as f:
+                if f.read().strip() != nom:
+                    continue
+            with open("/proc/%s/cgroup" % entree) as f:
+                if "lxc.payload.android" not in f.read():
+                    continue
+            with open("/proc/%s/stat" % entree) as f:
+                # Le nom entre parentheses peut contenir des espaces : on
+                # compte les champs APRES la derniere parenthese fermante.
+                apres = f.read().rsplit(")", 1)[1].split()
+            return int(apres[19])
+        except (OSError, IndexError, ValueError):
+            continue
+    return None
+
+
+def affichage_orphelin(marge=10):
+    """Vrai si l'affichage d'Android a redemarre SANS le reste du systeme.
+
+    MESURE DU 2026-11-30. Le compositeur de Waydroid (hwcomposer.waydroid.so,
+    un binaire ferme) a avorte dans son fil Wayland au quatrieme lancement
+    d'application en vingt secondes ; SurfaceFlinger l'a suivi (DEAD_OBJECT).
+    init les a relances tous les deux a 22:44:01 — mais PAS system_server, qui
+    tournait depuis la veille. Le gestionnaire de fenetres avait perdu son
+    ecran : chaque lancement rendait « transaction 7 : envoi refuse (-74) »,
+    l'interface systeme plantait en boucle (« Uid 10127 sent too many
+    Binders »), et rien ne le disait a l'utilisateur. Seul un redemarrage
+    complet du conteneur en sort.
+
+    Le signe est simple et se lit sans droits : SurfaceFlinger plus JEUNE que
+    system_server. Au demarrage normal, il nait AVANT lui (releve : 2 s)."""
+    sf = _debut_dans_conteneur("surfaceflinger")
+    ss = _debut_dans_conteneur("system_server")
+    if sf is None or ss is None:
+        return False
+    return sf - ss > marge * os.sysconf("SC_CLK_TCK")
+
+
 def images_presentes():
     return os.path.isfile(IMAGE_SYSTEME)
 
