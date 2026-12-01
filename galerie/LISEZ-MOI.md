@@ -96,6 +96,7 @@ des tâches.
 | **[constellation/](constellation/)** | Le bureau de S : un ciel, et les applications en étoiles | [constellation-2026-08-25.png](constellation/constellation-2026-08-25.png) | `s` — Intel UHD 630, pilote `i915` |
 | **[trois-mondes/](trois-mondes/)** | Les trois mondes servis ensemble — et une vidéo Android qui joue enfin | [android-video-2026-08-25.png](trois-mondes/android-video-2026-08-25.png) | `s` — Intel UHD 630, pilote `i915` |
 | **[windows/](windows/)** | Un logiciel WPF avant et après : douze carrés vides deviennent douze icônes | [pcboost-apres-2026-08-26.png](windows/pcboost-apres-2026-08-26.png) | `s` — Intel UHD 630, Mesa 26.2.1 |
+| **[arcade/](arcade/)** | Le quatrième thème : le ciel de Constellation et un vaisseau qui ouvre les programmes en tirant dessus | [arcade-2026-11-30.png](arcade/arcade-2026-11-30.png) | `s` — Intel UHD 630, pilote `i915` (fenêtre d'essai, depuis le dépôt) |
 
 ### Constellation — la première pièce rendue par une vraie carte graphique
 

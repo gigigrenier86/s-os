@@ -8,6 +8,106 @@ Interface en français.
 
 ---
 
+## 2026-11-30, nuit — les applications Android ne s'ouvraient plus, et le vaisseau sur trois thèmes
+
+*Demande : « je veux ce petit avion sur tous les thèmes sauf Constellation. En même temps, les apps Android ne fonctionnent plus ».*
+
+**La panne Android, mesurée :**
+- **Symptôme.** Chaque lancement rendait `Ouverture impossible — … : transaction 7 : envoi refuse (-74)`. Seul `launchApp` échouait : `getprop`, `getAppName`, `getAppInfo` et la liste répondaient. `-74` vaut `-EBADMSG`, c'est-à-dire `UNKNOWN_TRANSACTION` côté Android.
+- **Cause, lue dans les rapports qu'Android écrit lui-même**, lisibles sans droits (`~/.local/share/waydroid/data/system/dropbox/`, appartenant à l'uid 1000) :
+  1. À **22:44:01**, le compositeur de Waydroid (`hwcomposer.waydroid.so`) a **avorté dans son fil Wayland** (`hwc_wayland_thread`).
+  2. SurfaceFlinger l'a suivi (`DEAD_OBJECT`).
+  3. init les a relancés tous les deux, mais **pas `system_server`**, qui tournait depuis la veille. Le gestionnaire de fenêtres avait perdu son écran : « Window Session Crash ». L'interface système plantait en boucle : « Uid 10127 sent too many Binders », où 10127 est `com.android.systemui`.
+- **Le déclencheur, probable et non prouvé :** quatre lancements d'applications Android en vingt secondes (22:43:42 → 22:44:01). Ce sont les quatre `s-android-sommeil degeler` que S fait avant chaque lancement, sans doute des tirs du jeu dans la fenêtre d'essai.
+- **Une piste tuée en chemin :** le gel du conteneur. Le seul `geler` de la journée date de 22:49, **après** la panne. Les `degeler` d'avant n'étaient que la précaution de lancement.
+- **Réparé sur la machine :** `systemctl restart s-android.service` (sans mot de passe, `50-s-android.rules`). La Calculatrice s'ouvre ensuite dans sa fenêtre `waydroid.com.android.calculator2`.
+- **Réparé dans le dépôt, pour que ça ne revienne pas en silence :**
+  - `android_plateforme.affichage_orphelin()` lit dans `/proc` de l'hôte, sans droits, si SurfaceFlinger est plus jeune que `system_server` (au démarrage normal, il naît 2 s avant lui).
+  - Le démon d'icônes (`android-applications.py`) le vérifie toutes les 30 s. Au deuxième constat d'affilée, il affiche une bulle « L'affichage d'Android a planté. Android redémarre. » et redémarre le conteneur. Les deux constats laissent à Android le temps de se relancer seul.
+  - Éprouvé : l'état vivant rend faux ; avec des doublures, l'état de 22:44 rend vrai, l'état normal faux et Android arrêté faux. Rien ne se passe au premier constat, la bulle et le redémarrage viennent au second, et rien si Android se soigne entre les deux.
+  - Une garde `grep` dans `47-android-selinux.sh`.
+
+**Le vaisseau sur Windows, Android et Arcade :**
+- `Theme.avecVaisseau` vaut `estArcade || estWindows || estAndroid`, et le chargeur du jeu suit ce réglage. Constellation reste sans vaisseau, et le contrôle le vérifie (« vaisseau : absent, comme voulu en Constellation »).
+- En Windows et Android, une « étoile » est une case de la grille ; sa demi-largeur sert de rayon.
+- Ces deux thèmes ont des fonds clairs. Le viseur, les noms et les balles prennent `Theme.texteBureau`, qui suit la clarté du fond : en blanc, on ne les verrait pas. Les rendus hors écran 1920×1080 des deux thèmes ont été vus : tout est lisible, et en Android l'aide passe au-dessus de la barre de recherche (y = 52) sans la toucher.
+- `verifier-constellation.py` joue la partie en Arcade, Windows et Android. Il vise la vraie case de l'étoile « a » (`Arcade.centreDe`) au lieu de recalculer l'aimantage. Résultat : deux passages sur deux au vert par thème, et `verifier-chrome`, `verifier-tuiles` et les 50 contrôles par motif au vert.
+- *Piège payé, encore :* un `pkill -f` dont le motif figurait dans ma propre ligne de commande a tué mon shell (code 144). On arrête par PID exact.
+
+**Non prouvé :**
+- Que le compositeur de Waydroid plante à chaque rafale de lancements. Un seul cas est relevé, et c'est un binaire fermé.
+- Que la réparation automatique tourne sur une vraie panne : elle est éprouvée par doublures et sur l'état sain, pas sur un vrai plantage.
+- Rien de tout cela n'est dans l'image.
+
+---
+
+## 2026-11-30, soir — le quatrième thème, Arcade : le bureau se joue
+
+*Demande : « pourquoi un OS ne serait pas un jeu de base, où tout ce que tu fais c'est sauter sur les programmes, lancer une pomme sur un point qui ouvre le menu, tirer avec un vaisseau sur ce que tu veux », puis « oui fais-en le quatrième thème, je te laisse tout le pouvoir ».*
+
+**Ce qui est construit (dans le dépôt, pas dans l'image) :**
+- **`Arcade.qml`**, un nouveau fichier : un vaisseau piloté au clavier (flèches gauche/droite pour pivoter, haut pour avancer, bas pour freiner, Espace pour tirer, Entrée pour ouvrir ce qu'il survole). Un clic sur le vide tourne le vaisseau vers le point et tire.
+  - Un tir sur une étoile l'ouvre, par **le même chemin qu'un double-clic** (`Astre.ouvrir`) : même compte d'usage, même phrase.
+  - Un tir sur la **planète S** (en bas à gauche, au-dessus du bouton Démarrer) ouvre le menu, et un clic sur elle aussi.
+  - Le vaisseau est aux quatre couleurs de S.
+- **Le thème est Constellation plus le jeu.** `Theme.estArcade` est nouveau, et `estConstellation` reste vrai en Arcade : mêmes couleurs, même fond, mêmes étoiles posées, même barre. Revenir en Constellation rend exactement le même ciel.
+- **Il ne coûte rien au repos.** `FrameAnimation` ne tourne que si quelque chose bouge et que le bureau est visible (`bureau.vivant && !surcouche`). Le vaisseau et la planète sont peints une seule fois.
+- **Branché partout où un thème l'est :**
+  - `noyau.THEMES` ;
+  - `Theme.charger` et `appliquerTheme` ;
+  - les deux sélecteurs, quatre cartes (deux par ligne dans un menu étroit) ;
+  - la vignette de `CarteTheme` ;
+  - une section « Le vaisseau » dans Personnaliser ;
+  - la liste des fichiers requis de `36-constellation.sh`.
+
+**Trois défauts évités avant d'être livrés :**
+- **Les balles gelées repartaient au retour.** Un tir qui ouvre un programme cache le bureau, donc la boucle s'arrête. Les balles restées en l'air seraient reparties au retour sur le bureau et auraient ouvert ce qu'elles touchaient. Elles s'éteignent maintenant dès que le bureau est caché.
+- **Une rafale ouvrait cinq fois le même programme.** Une même étoile ne se rouvre pas par le tir avant 1,8 s.
+- **Le clic sur la planète partait deux fois.** Il ouvrait le menu, et le ciel, dessous, recevait le même clic et tirait vers elle (le TapHandler ne prend qu'une prise passive). `surPlanete()` l'écarte.
+
+**Mesuré :**
+- **`verifier-constellation.py` joue vraiment** en Arcade, il ne fait pas que charger : un tir sur l'étoile « a » doit appeler `pont.lancer("a")`, et un tir sur la planète doit ouvrir `menuDemarrer`.
+  - Éprouvé dans les deux sens. Le dépôt donne du vert. Une copie dont la collision est cassée échoue avec « le tir sur l'étoile « a » n'a rien ouvert ».
+  - Les quatre thèmes passent, y compris le changement en direct à travers les quatre. `verifier-chrome.py` passe aussi : Arcade s'y vérifie comme Constellation.
+  - `verifier-tuiles.py` passe, et le balayage par motif donne 48 contrôles verts.
+- **Rendu hors écran en 1920×1080 :** le tir en vol, l'éclat avec le nom du programme qui monte, et le viseur « Entrée : Une application ». Les quatre cartes de thème sont vues dans Personnaliser.
+- **Sur le vrai matériel, dans une fenêtre d'essai** (le dépôt, les vraies étoiles, un pont dont les écritures de réglages et de positions sont coupées) : le rendu se fait par la carte graphique (tampons `i915.gem` dans le processus). L'utilisateur y a joué : capture à 22 h 41, viseur sur YouTube. La pièce est dans `galerie/arcade/`.
+
+**Après « j'aimerais mieux que la barre en bas apparaisse » :**
+- **La barre ne manquait que dans l'essai.** La fenêtre d'essai, un programme ordinaire, passait en plein écran, et S efface sa barre devant tout plein écran. Le vrai bureau garde la sienne. L'essai est maintenant agrandi au lieu d'être en plein écran : la barre est visible (capture `galerie/arcade/arcade-barre-2026-11-30.png`).
+- **Deux vrais défauts trouvés au passage, et corrigés :**
+  - **Le vaisseau se posait au centre de la PREMIÈRE taille de la fenêtre**, puis restait à gauche quand elle s'agrandissait. Cela pouvait arriver aussi au démarrage de la session. Tant qu'on n'a pas joué, il se repose maintenant à chaque changement de taille ; ensuite, il est seulement ramené dans l'écran.
+  - **Une balle mourait à 850 pixels** (0,95 s). Depuis sa pose de départ sur un écran 1920×1080, la planète S est à 890 pixels : la balle s'éteignait avant de l'atteindre, et un clic sur une étoile lointaine faisait pareil. Elle vit maintenant 2,6 s, assez pour la diagonale ; le bord de l'écran l'éteint de toute façon.
+- **C'est le contrôle de construction qui a trouvé la balle trop courte.** Il réussissait ou échouait selon le rythme des images (deux échecs sur quatre).
+  - Il attend maintenant le résultat (toutes les 100 ms, 5 s au plus) au lieu de regarder à un instant fixe.
+  - Il ne tire qu'une fois la taille de sa fenêtre stable, et tire de nouveau si elle change pendant le vol : elle passe parfois de 1600×900 à 1920×1080 après le chargement.
+  - Résultat : six passages sur six au vert. La copie cassée échoue seulement sur l'étoile, comme elle le doit.
+
+**Non prouvé :**
+- Rien n'est dans l'image : il faut une construction, un `bootc upgrade`, puis choisir Arcade.
+- Le coût en jeu, processeur et carte graphique, n'est pas mesuré.
+- Le clavier dans la vraie session : il faut que le bureau ait le focus.
+- L'aide du haut recouvre un peu l'étoile posée tout en haut au centre (VS Code sur cette machine), jusqu'au premier geste de jeu.
+
+---
+
+## 2026-11-30 — S-Web sans ses boutons de fenêtre : l'interface minimale de Vivaldi, pas S
+
+*Demande : « les boutons en haut à droite, rétrécir, le carré et le x, ils ne sont plus là ». Vivaldi 8.3.4191.47, Wayland natif, menu horizontal (`vivaldi.menu.display = 1`).*
+
+**Mesuré :**
+- **Ce n'est pas kwin.** Vivaldi dessine ses propres boutons (cadre = contenu, `0,0 1920x1028`, `noBorder=false`). « Fenêtre native » est à son défaut (`use_native_decoration` = false). Aucune règle kwin ne vise Vivaldi, et aucun réglage `BorderlessMaximizedWindows` n'est posé.
+- **Ce n'est pas l'ordre des boutons.** `gtk-decoration-layout`, gsettings, le portail et xsettingsd rendent tous `icon:minimize,maximize,close`.
+- **La capture** montre le coin haut-droit uni : 7 teintes de gris, aucun bouton dessiné, même effacé.
+- **La cause est dans la session de Vivaldi**, pas dans S : la fenêtre porte `"minimalUI":true` dans son `vivExtData` (`Default/Sessions/Session_*`). C'est le mode « Afficher l'interface » désactivé (Ctrl+F11), dans lequel les barres ont ensuite été réaffichées une à une. Le CSS de Vivaldi (`style/common.css`) cache alors les boutons :
+  `#browser.minimal-ui.disable-titlebar > :not(.auto-hide-wrapper) .window-buttongroup { display: none }`.
+  Avec le menu horizontal, `disable-titlebar` est toujours vrai (les boutons vont dans le menu, pas dans la barre de titre). Même diagnostic sur [le forum Vivaldi](https://forum.vivaldi.net/post/863368).
+- **Remède :** Ctrl+F11 dans Vivaldi, ou menu Fenêtre → Afficher l'interface. C'est un état propre à chaque fenêtre : une fenêtre neuve n'en hérite pas. **Confirmé par l'utilisateur le 2026-11-30 (« fonctionnel ») : les boutons sont revenus.**
+
+**Non prouvé :** ce qui a mis la fenêtre en interface minimale. Un raccourci tapé par erreur, probablement. Rien dans S n'envoie de touche à Vivaldi.
+
+---
+
 ## 2026-11-29 — relecture complète : ce qui reste à finir, et 35 Go rendus au disque
 
 *Heures locales (EST). Demande : « relis tout et fais-moi une liste de ce qui doit être terminé avant de se lancer dans quoi que ce soit d'autre ». Machine bootée sur `44.20261128.633d76f` depuis le 2026-11-28 à 01:14 ; `6f5e2ab` (doc + 2 paquets) en file, tirée par `uupd` cette nuit. Toujours la M720q : le changement de tour du 2026-11-13 n'a pas eu lieu.*

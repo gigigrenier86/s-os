@@ -266,7 +266,7 @@ def main():
     # Android verifient leurs pieces propres (les groupes de la barre).
     if not os.environ.get("S_VERIF_THEME"):
         codes = []
-        for theme in ("constellation", "windows", "android"):
+        for theme in ("constellation", "windows", "android", "arcade"):
             print("  --- theme %s" % theme)
             sys.stdout.flush()
             env = dict(os.environ, S_VERIF_THEME=theme)
@@ -314,7 +314,9 @@ def verifier_un_theme():
     # barre (trois epinglees du leurre, aucune fenetre ouverte). Les gestes
     # complets ne se jouent que sur Constellation — la bulle y porte son
     # titre de base, et le menu du clic droit ses onze articles.
-    if theme_ici != "constellation":
+    # ARCADE PORTE LA BARRE DE CONSTELLATION (le jeu vit dans la scene du
+    # bureau, pas dans le chrome) : il se verifie comme elle, gestes complets.
+    if theme_ici not in ("constellation", "arcade"):
         groupes = next((o for o in racine.findChildren(QObject)
                         if o.objectName() == "groupesBarre"), None)
         if groupes is None:

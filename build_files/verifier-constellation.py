@@ -28,7 +28,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 from PySide6.QtCore import (QObject, QTimer, QUrl, Signal, Slot, QMetaObject,
-                            Q_ARG, Qt)
+                            Q_ARG, Q_RETURN_ARG, Qt)
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -46,7 +46,7 @@ print("  scene verifiee : " + QML)
 # controle se relance lui-meme une fois par theme (voir main) : chaque theme
 # charge ses propres pieces (sa barre, son menu, son panneau de reglages), et
 # une faute dans l'une d'elles ne se verrait qu'en ouvrant CE theme-la.
-THEMES = ("constellation", "windows", "android")
+THEMES = ("constellation", "windows", "android", "arcade")
 THEME = os.environ.get("S_VERIF_THEME", "")
 
 FAUSSES = [
@@ -132,8 +132,13 @@ class PontLeurre(QObject):
         return [{"nom": "Dossier personnel", "chemin": "/root",
                  "ico": "i-maison", "detail": ""}]
 
+    # LES LANCEMENTS SONT GARDES : le theme Arcade se verifie en TIRANT sur une
+    # etoile, et c'est ici qu'on voit si le tir a bien ouvert le programme.
+    lances = []
+
     @Slot(str, result=str)
     def lancer(self, ident):
+        PontLeurre.lances.append(ident)
         return ident
 
     @Slot(str, bool)
@@ -466,6 +471,103 @@ def verifier_un_theme():
 
     code = {"valeur": 0}
 
+    # ── ARCADE : LE JEU SE JOUE, IL NE SE CONTENTE PAS DE CHARGER ────────────
+    # Un vaisseau qui s'affiche sans que ses tirs ouvrent quoi que ce soit
+    # chargerait sans un avertissement. On tire donc pour de vrai : sur
+    # l'etoile « a », qui doit partir au pont comme un double-clic, puis sur
+    # la planete S, qui doit ouvrir le menu Demarrer. AVANT d'ouvrir les menus
+    # du controle : un menu ouvert met le jeu en pause, et c'est voulu.
+    def trouver(nom):
+        return next((o for o in racine.findChildren(QObject)
+                     if o.objectName() == nom), None)
+
+    def tir(jeu, x, y):
+        QMetaObject.invokeMethod(jeu, "tirerVers", Qt.DirectConnection,
+                                 Q_ARG("QVariant", float(x)), Q_ARG("QVariant", float(y)))
+
+    # ON ATTEND LE RESULTAT, PAS UN DELAI. Une balle met de 0,5 a 0,9 s a
+    # traverser l'ecran ; sous le rendu logiciel d'une construction chargee,
+    # les images sont plus lentes et le temps du jeu avec (une image ne compte
+    # jamais plus de 50 ms). On regarde toutes les 100 ms, 5 s au plus.
+    #
+    # ET LA FENETRE DU CONTROLE CHANGE DE TAILLE QUAND ELLE VEUT. Mesure du
+    # 2026-11-30 : elle passe parfois de 1600x900 a 1920x1080 APRES le
+    # chargement (Constellation.qml repasse en plein ecran quand l'ecran est
+    # attribue). La planete suit le bas du ciel ; une balle tiree avant le
+    # changement passait donc a cote, une fois sur deux. On ne tire qu'une
+    # fois la taille stable, et on retire si elle change pendant le vol.
+    def taille():
+        return (racine.width(), racine.height())
+
+    def stable(ensuite, vue=None, fois=0, reste=40):
+        t = taille()
+        fois = fois + 1 if t == vue else 0
+        if fois >= 3 or reste <= 0:
+            ensuite()
+        else:
+            QTimer.singleShot(100, lambda: stable(ensuite, t, fois, reste - 1))
+
+    def viser(viseur, condition, ensuite, reste=50, visee=None):
+        if condition():
+            ensuite()
+            return
+        if reste <= 0:
+            ensuite()
+            return
+        if visee != taille():
+            viseur()
+            visee = taille()
+        QTimer.singleShot(100, lambda: viser(viseur, condition, ensuite, reste - 1, visee))
+
+    def arcade_etoile():
+        jeu = trouver("arcade")
+        if jeu is None:
+            plaintes.append("Arcade : le vaisseau (objectName « arcade ») est introuvable")
+            QTimer.singleShot(0, ouvrir)
+            return
+        PontLeurre.lances.clear()
+        # On vise la VRAIE etoile « a », demandee au jeu : en Windows et en
+        # Android elle est aimantee a une case de grille, pas a (0.3, 0.3).
+        def viser_a():
+            centre = QMetaObject.invokeMethod(jeu, "centreDe", Qt.DirectConnection,
+                                              Q_RETURN_ARG("QVariant"),
+                                              Q_ARG("QVariant", "a"))
+            # Un tableau JS revient en QJSValue : on le convertit d'abord.
+            if hasattr(centre, "toVariant"):
+                centre = centre.toVariant()
+            try:
+                x, y = float(centre[0]), float(centre[1])
+            except (TypeError, IndexError, ValueError):
+                plaintes.append("Arcade : l'etoile « a » est introuvable au ciel")
+                return
+            tir(jeu, x, y)
+        stable(lambda: viser(
+            viser_a,
+            lambda: "a" in PontLeurre.lances,
+            lambda: arcade_planete(jeu)))
+
+    def menu_ouvert():
+        menu = trouver("menuDemarrer")
+        return menu is not None and menu.property("visible") is True
+
+    def arcade_planete(jeu):
+        if "a" not in PontLeurre.lances:
+            plaintes.append("Arcade : le tir sur l'etoile « a » n'a rien ouvert "
+                            "(lancements : %s)" % PontLeurre.lances)
+        else:
+            print("  arcade        : un tir sur une etoile l'ouvre (%s)"
+                  % ", ".join(PontLeurre.lances))
+        viser(lambda: tir(jeu, 70, float(jeu.property("basCiel")) - 70),
+              menu_ouvert, arcade_menu)
+
+    def arcade_menu():
+        if not menu_ouvert():
+            plaintes.append("Arcade : le tir sur la planete S n'a pas ouvert le menu")
+        else:
+            print("  arcade        : un tir sur la planete S ouvre le menu")
+            trouver("menuDemarrer").setProperty("visible", False)
+        QTimer.singleShot(200, ouvrir)
+
     def fini():
         # COMPTER LES ASTRES, PARCE QUE « AUCUN AVERTISSEMENT » N'EST PAS
         # « QUELQUE CHOSE S'EST DESSINE ». La scene chargeait deja sans une
@@ -511,7 +613,9 @@ def verifier_un_theme():
         theme_ici = THEME or "constellation"
         attendus_theme = {"constellation": [("grilleAppsConstellation", 3)],
                           "windows": [("epinglesDemarrer", 3)],
-                          "android": [("grilleTiroir", 3)]}
+                          "android": [("grilleTiroir", 3)],
+                          # Arcade porte le menu de Constellation : le meme.
+                          "arcade": [("grilleAppsConstellation", 3)]}
         for nom_obj, attendu_obj in attendus_theme[theme_ici]:
             vu_obj = -1
             for enfant in racine.findChildren(QObject):
@@ -547,6 +651,13 @@ def verifier_un_theme():
         else:
             print("  depot         : zone de reception text/uri-list")
 
+        # ET PAS DE VAISSEAU EN CONSTELLATION — c'est la regle de l'utilisateur
+        # (« sur tous les themes sauf Constellation »), donc elle se verifie.
+        if (THEME or "constellation") == "constellation" and trouver("arcade") is not None:
+            plaintes.append("un vaisseau vole en Constellation, ou il ne doit pas")
+        elif (THEME or "constellation") == "constellation":
+            print("  vaisseau      : absent, comme voulu en Constellation")
+
         for m in manquants:
             plaintes.append("slot absent du leurre : " + m)
 
@@ -576,7 +687,10 @@ def verifier_un_theme():
             print("  ciel          : %d etoiles instanciees, dont 3 jaunes" % vus)
         app.quit()
 
-    QTimer.singleShot(900, ouvrir)
+    # LE VAISSEAU VOLE EN ARCADE, WINDOWS ET ANDROID (Theme.avecVaisseau) : il
+    # se joue dans les trois. Constellation n'en a pas.
+    QTimer.singleShot(900, arcade_etoile if THEME in ("arcade", "windows", "android")
+                      else ouvrir)
     app.exec()
     return code["valeur"]
 

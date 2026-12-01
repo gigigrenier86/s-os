@@ -226,7 +226,9 @@ Popup {
                         model: Theme.themes
                         delegate: CarteTheme {
                             required property var modelData
-                            width: Math.floor((colonne.width - 32) / 3)
+                            // QUATRE THEMES DEPUIS LE 2026-11-30 (Arcade) : trois
+                            // espacements de seize pixels entre quatre cartes.
+                            width: Math.floor((colonne.width - 48) / 4)
                             implicitHeight: Math.round(width * 9 / 16) + 42
                             cle: modelData.cle
                             nom: modelData.nom
@@ -482,6 +484,52 @@ Popup {
                             Session.bureau.nomsToujours = !Session.bureau.nomsToujours;
                             pont.reglerFond("noms", Session.bureau.nomsToujours);
                         }
+                    }
+                }
+
+                // ── Le vaisseau (Arcade, Windows, Android) ─────────────────
+                // Ecrites ici en plus de l'aide du bureau, qui s'efface au
+                // premier geste : c'est ici qu'on revient les chercher.
+                Column {
+                    visible: Theme.avecVaisseau
+                    width: parent.width
+                    spacing: 8
+                    Titre { text: "Le vaisseau" }
+                    Repeater {
+                        model: [
+                            ["← →", "pivoter"],
+                            ["↑  ↓", "avancer, freiner"],
+                            ["Espace", "tirer — tenir pour une rafale"],
+                            ["Entrée", "ouvrir l'étoile ou la planète sous le vaisseau"],
+                            ["clic sur le vide", "le vaisseau se tourne et tire là"],
+                            ["tir sur une étoile", "ouvre le programme"],
+                            ["tir sur la planète S", "ouvre le menu"]
+                        ]
+                        delegate: Row {
+                            required property var modelData
+                            spacing: 12
+                            Text {
+                                width: 150
+                                text: modelData[0]
+                                color: Theme.texte
+                                font.family: Theme.policeMono
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                text: modelData[1]
+                                color: Theme.texte2
+                                font.family: Theme.police
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Les clics, le menu et la recherche marchent comme avant : le vaisseau s'ajoute, il ne remplace rien."
+                        color: Theme.texte3
+                        font.family: Theme.police
+                        font.pixelSize: 11
                     }
                 }
             }

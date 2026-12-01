@@ -365,7 +365,7 @@ ApplicationWindow {
     // nouveau theme. Ceux de l'ancien sont detruits : un seul theme vit a la
     // fois, c'est ce qui garde la memoire de la coquille la ou elle etait.
     function appliquerTheme(cle) {
-        if (cle !== "windows" && cle !== "android") cle = "constellation";
+        if (cle !== "windows" && cle !== "android" && cle !== "arcade") cle = "constellation";
         if (Theme.nom === cle) return;
         ciel.choisirDans(null);
         Theme.nom = cle;
@@ -681,6 +681,13 @@ ApplicationWindow {
         // sans avoir préalablement cliqué sur un champ ou un menu, on ouvre
         // directement le menu démarrer et on injecte le texte tapé dans la recherche.
         Keys.onPressed: function (event) {
+            // QUAND LE VAISSEAU VOLE (Arcade, Windows, Android), LES FLECHES,
+            // ESPACE ET ENTREE LE PILOTENT (Arcade.qml). Les lettres gardent leur role : taper sur le bureau
+            // ouvre toujours la recherche, meme en jouant.
+            if (chargeArcade.item && chargeArcade.item.touche(event, true)) {
+                event.accepted = true;
+                return;
+            }
             if (event.key === Qt.Key_Escape) {
                 if (menuDemarrer.visible) menuDemarrer.close();
                 event.accepted = true;
@@ -691,6 +698,13 @@ ApplicationWindow {
                 event.accepted = true;
             }
         }
+        Keys.onReleased: function (event) {
+            if (chargeArcade.item && chargeArcade.item.touche(event, false))
+                event.accepted = true;
+        }
+        // LE FOCUS PARTI, AUCUN RELACHEMENT N'ARRIVERA PLUS : une fleche
+        // tenue au moment ou le menu s'ouvre ferait tourner le vaisseau sans fin.
+        onActiveFocusChanged: if (!activeFocus && chargeArcade.item) chargeArcade.item.relacher()
 
         // LE CLIC DROIT SUR LE VIDE NE FAISAIT RIEN, ET C'EST LA MOITIE
         // MANQUANTE DU GESTE. Le menu du 2026-08-24 ne s'ouvrait que sur une
@@ -709,6 +723,12 @@ ApplicationWindow {
                 ciel.forceActiveFocus();
                 ciel.choisirDans(null);
                 if (menuDemarrer.visible) menuDemarrer.close();
+                // QUAND LE VAISSEAU VOLE, UN CLIC SUR LE VIDE EST UN TIR : il se
+                // tourne vers le point et tire. Le jeu se joue donc aussi a la
+                // seule souris ; un clic SUR une etoile reste un clic.
+                else if (chargeArcade.item
+                         && !chargeArcade.item.surPlanete(evenement.position.x, evenement.position.y))
+                    chargeArcade.item.tirerVers(evenement.position.x, evenement.position.y);
             }
         }
 
@@ -1122,6 +1142,27 @@ ApplicationWindow {
         // Meme garde que le ciel, meme raison : il est pose PAR-DESSUS lui.
         enabled: !bureau.surcouche
         sourceComponent: Component { AccueilAndroid { } }
+    }
+
+    // ══ 2 ter. LE VAISSEAU — par-dessus le ciel ou la grille ═══════════════
+    // Voir Arcade.qml. Charge en Arcade, Windows et Android (Theme.avecVaisseau) ;
+    // en Constellation il n'existe pas et ne coute rien. Au-dessus des etoiles pour qu'on le voie passer
+    // dessus ; il ne prend aucun clic sauf sur sa planete, donc les etoiles
+    // se cliquent et se glissent comme en Constellation.
+    Loader {
+        id: chargeArcade
+        objectName: "chargeArcade"
+        anchors.fill: parent
+        active: Theme.avecVaisseau
+        sourceComponent: Component {
+            Arcade {
+                objectName: "arcade"
+                porteur: ciel
+                actif: bureau.vivant && !bureau.surcouche
+                basCiel: ciel.height - bureau.hauteurBarre
+                onMenuDemande: bureau.menuDemande()
+            }
+        }
     }
 
     // ══ 3. LA BARRE — PARTIE ════════════════════════════════════════════════

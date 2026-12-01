@@ -1729,7 +1729,8 @@ def composer_etoiles():
 # trouve. Voir /usr/lib/s/veille.py pour ce que « geler » veut dire.
 #
 # LES THEMES, AJOUTES LE 2026-10-20 — Constellation, Windows 11, tablette
-# Android. CHAQUE THEME GARDE SON PROPRE FOND, ET C'EST VOULU : passer de
+# Android ; et Arcade, le 2026-11-30 (le ciel de Constellation et un vaisseau :
+# il partage le fond « fond » de Constellation, il n'en a pas a lui). CHAQUE THEME GARDE SON PROPRE FOND, ET C'EST VOULU : passer de
 # Constellation a Windows puis revenir ne doit pas faire perdre la nebuleuse
 # qu'on avait choisie. « fond » reste la cle de Constellation, pour qu'une
 # machine mise a jour retrouve exactement son bureau d'avant.
@@ -1737,7 +1738,7 @@ def composer_etoiles():
 # Un fond peut aussi etre « image:<chemin> » : une photo de l'utilisateur.
 # « teinte_* » est sa couleur dominante, mesuree une fois au choix — elle donne
 # l'accent de Windows et la graine de Material You quand ils sont automatiques.
-THEMES = ("constellation", "windows", "android")
+THEMES = ("constellation", "windows", "android", "arcade")
 REGLAGES_DEFAUT = {"fond": "nebuleuse", "noms": False, "veille": "geler",
                    "theme": "constellation",
                    "fond_windows": "floraison", "fond_android": "formes",

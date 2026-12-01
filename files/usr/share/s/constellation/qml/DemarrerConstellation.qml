@@ -274,16 +274,23 @@ ColumnLayout {
                     font.pixelSize: 10
                     font.letterSpacing: 1.5
                 }
-                // LES TROIS THEMES, A PORTEE DU MENU — ajoute le 2026-10-20. Un
+                // LES THEMES, A PORTEE DU MENU — ajoute le 2026-10-20. Un
                 // theme qu'il faudrait chercher dans un sous-panneau serait un
                 // theme que personne n'essaie. Le clic l'applique en direct.
-                Row {
+                // QUATRE DEPUIS LE 2026-11-30 (Arcade). Sur une ligne si le menu
+                // est assez large ; sinon deux par ligne, plutot que quatre
+                // vignettes trop petites pour qu'on y voie quoi que ce soit.
+                Grid {
+                    id: grilleThemes
                     spacing: 10
+                    columns: colReglages.width >= 440 ? 4 : 2
                     Repeater {
                         model: Theme.themes
                         delegate: CarteTheme {
                             required property var modelData
-                            width: Math.max(4, Math.floor((Math.max(0, colReglages.width) - 20) / 3))
+                            width: Math.max(4, Math.floor((Math.max(0, colReglages.width)
+                                                           - 10 * (grilleThemes.columns - 1))
+                                                          / grilleThemes.columns))
                             cle: modelData.cle
                             nom: modelData.nom
                             detail: modelData.detail

@@ -3,8 +3,15 @@ import QtQuick
 import "Couleurs.js" as C
 import "Fonds.js" as F
 
-// LES TROIS THEMES DE S — Constellation, Windows 11, et une tablette Android
-// (Material You). Un seul endroit : si une couleur change, elle change partout.
+// LES QUATRE THEMES DE S — Constellation, Windows 11, une tablette Android
+// (Material You), et Arcade, ajoute le 2026-11-30 : le ciel de Constellation
+// avec un vaisseau par-dessus (Arcade.qml). Un seul endroit : si une couleur
+// change, elle change partout.
+//
+// ARCADE N'A PAS DE COULEURS A LUI, ET C'EST VOULU. « estConstellation » reste
+// vrai en Arcade : memes roles, meme fond, memes etoiles posees ou l'on veut,
+// meme barre. Le jeu est une couche de plus, pas un autre bureau — revenir en
+// Constellation rend exactement le ciel qu'on avait.
 //
 // ═══ CE QUI CHANGE D'UN THEME A L'AUTRE, ET CE QUI NE CHANGE PAS ═════════════
 //
@@ -54,6 +61,13 @@ QtObject {
 
     readonly property bool estWindows: nom === "windows"
     readonly property bool estAndroid: nom === "android"
+    readonly property bool estArcade: nom === "arcade"
+    // LE VAISSEAU VOLE SUR TOUS LES THEMES SAUF CONSTELLATION — demande du
+    // 2026-11-30 : « je veux ce petit avion sur tous les themes sauf
+    // Constellation ». Arcade le porte par definition ; Windows et Android le
+    // recoivent par-dessus leur grille d'icones. Constellation reste le ciel
+    // calme, sans rien qui bouge sous la souris.
+    readonly property bool avecVaisseau: estArcade || estWindows || estAndroid
     readonly property bool estConstellation: !estWindows && !estAndroid
     readonly property bool sombre: estConstellation ? true
                                  : (estWindows ? sombreWindows : sombreAndroid)
@@ -290,7 +304,8 @@ QtObject {
     readonly property var themes: [
         { cle: "constellation", nom: "Constellation", detail: "le ciel de S" },
         { cle: "windows", nom: "Windows 11", detail: "barre centree, Mica" },
-        { cle: "android", nom: "Tablette Android", detail: "Material You" }
+        { cle: "android", nom: "Tablette Android", detail: "Material You" },
+        { cle: "arcade", nom: "Arcade", detail: "un vaisseau dans le ciel" }
     ]
     function nomDuTheme(cle) {
         for (var i = 0; i < themes.length; i++)
@@ -316,7 +331,7 @@ QtObject {
         if (r.clair_android !== undefined) clairAndroid = r.clair_android === true;
         if (r.ciel_vivant !== undefined) cielVivant = r.ciel_vivant !== false;
         var t = String(r.theme || "constellation");
-        t = (t === "windows" || t === "android") ? t : "constellation";
+        t = (t === "windows" || t === "android" || t === "arcade") ? t : "constellation";
         // UN NOM IDENTIQUE NE SE REPOSE PAS : l'assigner declenchait le
         // signal « nomChanged » a chaque charge — meme au demarrage, meme
         // pour le theme par defaut — et re-instantiait les mises en page

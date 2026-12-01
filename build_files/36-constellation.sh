@@ -171,7 +171,7 @@ for f in Constellation.qml Theme.qml Astre.qml Tuile.qml Glyphe.qml Anneau.qml \
          FondEcran.qml FondFloute.qml Ombre.qml Panneau.qml IconeApp.qml CielVivant.qml \
          CarteTheme.qml DemarrerConstellation.qml DemarrerWindows.qml TiroirAndroid.qml \
          Personnaliser.qml AccueilAndroid.qml TuileReglage.qml CurseurReglage.qml \
-         Fonds.js Glyphes.js Couleurs.js qmldir; do
+         Arcade.qml Fonds.js Glyphes.js Couleurs.js qmldir; do
     [[ -s "$QML/$f" ]] || { echo "ECHEC : $QML/$f absent." >&2; exit 1; }
 done
 [[ -s /usr/share/s/constellation/glyphes/sphere.svg ]] \
