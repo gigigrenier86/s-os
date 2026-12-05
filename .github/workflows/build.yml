@@ -23,6 +23,7 @@ on:
       # L'atelier ISO ne change rien a l'image : le reconstruire pour une
       # virgule corrigee dans iso.yml coute neuf minutes pour rien.
       - '.github/workflows/iso.yml'
+      - '.github/iso/**'
       # Le banc tourne sur la machine, jamais dans l'image.
       - 'banc/**'
       # Le Grimoire non plus : ce sont des recettes qu'on « source » a la main,

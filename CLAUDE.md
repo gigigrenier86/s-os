@@ -8,6 +8,49 @@ Interface en français.
 
 ---
 
+## 2026-12-05 — la clé Ventoy, et une ISO de S qui effaçait tout sans demander
+
+*Demandes : « refais ma clé USB en bootable pour S et Windows 11 », puis « vérifie la clé », puis « l'installation stagne à deployment starting… et je n'ai pas l'option de choisir où je l'installe », puis « rewrite the S iso so that we can choose everything before installing ».*
+
+**La clé.**
+- SanDisk de 57,3 Go passée sous **Ventoy 1.1.19**. Elle porte deux ISO, vérifiées par sha256 depuis la clé après remontage :
+  - S `s-os-latest-20261205.iso`, image `44.20261205.c0f83f4` ;
+  - `Windows11_Client_x64_fr-ca_26300_9457.iso`.
+- Construire l'ISO de S demandait d'**épingler bootc-image-builder** (`8ba32f9`). `:latest` du 2026-11-24 refuse `bazzite-45`.
+
+**La clé abîmée sur un PC Windows, et réparée (mesuré).**
+- Branchée sur un Windows entre 17 h 41 et 17 h 52, elle est revenue avec deux dégâts :
+  - l'**entrée 2 du MBR mise à zéro** (la partition VTOYEFI, donc l'amorçage UEFI) ;
+  - **305 octets de VTOYEFI mis à zéro** : saut, étiquette `FAT16`, signature `55AA`, et des entrées de FAT.
+- Les ISO étaient intactes. Ventoy écrit `ventoy.disk.img` brut (`VentoyWorker.sh:346`) : ces écarts ne viennent donc pas de l'installateur. Qui les a écrits côté Windows : **non établi**.
+- Réparé en réécrivant `ventoy.disk.img` et l'entrée 2, avec une sauvegarde préalable dans le scratchpad. Contrôles :
+  - sha256 de VTOYEFI égal à l'image de Ventoy ;
+  - `core.img` et le code d'amorçage identiques ;
+  - `sda2` à 32 Mio, en `vfat VTOYEFI`.
+- *Piège payé :* ma première entrée portait un secteur de départ mal converti à la main (`0x0728A800` au lieu de `0x07289000`). Le noyau l'a trahie : 29 Mio au lieu de 32. **Calculer un champ binaire par la machine (`struct.pack`), jamais de tête.**
+
+**L'ISO de S effaçait tous les disques sans une question (mesuré).**
+- Faute de config, bootc-image-builder écrit un kickstart automatique : `clearpart --all`, puis `autopart --nohome --type=plain --fstype=ext4`, puis `reboot --eject`. Il est lu dans `osbuild-base.ks` et `osbuild.ks` à la racine de l'ISO.
+- Installée sur un **Vivo tout-en-un neuf**, elle a effacé son Windows 11 sans écran de choix. Aucune donnée à garder, selon l'utilisateur.
+- *Faute de Claude Code :* clé remise sans avoir lu ce kickstart. La phrase du 2026-11-13, « installer S sur le disque interne (ne jamais choisir la Seagate) », supposait un choix qui n'existait pas.
+- La longue attente sur « deployment starting: /run/install/repo/container » est la copie de l'image entière depuis la clé (~20 Gio décompressés), sans barre de progression. Sa durée n'est pas mesurée.
+
+**Corrigé dans le dépôt : `.github/iso/config.toml`, monté en `/config.toml`.**
+- Lu dans `osbuild/images` (`pkg/manifest/anaconda_installer_iso_tree.go`) : avec un kickstart fourni, l'outil n'ajoute plus que `ostreecontainer` et le `%post bootc switch`. Anaconda demande le reste à l'écran, disque compris.
+- Ce que pose la config :
+  - le kickstart propose `fr_CA` / `ca(multix)` / `America/Toronto`, modifiables à l'écran ;
+  - elle active les modules Localization et Timezone, absents par défaut (`pkg/distro/defs/bootc_imagetype.go`) ;
+  - elle désactive Users : le compte reste au premier démarrage, par plasma-setup, sinon il serait demandé deux fois.
+- **Garde dans `iso.yml` :** le workflow monte l'ISO produite, affiche ses `.ks` et **échoue** si l'un d'eux contient `clearpart`, `zerombr`, `autopart`, `part`, `ignoredisk` ou `reboot`, ou s'il manque `ostreecontainer` ou la config. Éprouvée dans les deux sens sur des copies des deux kickstarts.
+- **Un essai à blanc local n'a pas abouti :** `bootc-image-builder manifest` sans root bute sur le magasin overlay (« not supported over overlayfs »). Le refaire en root coûtait ~2,5 Go sur un `/var` à 92 %. C'est la garde de la CI qui fait foi.
+
+**Non prouvé :**
+- L'ISO corrigée n'a pas encore tourné en CI ni démarré.
+- Les écrans réellement montrés par cette version d'Anaconda ne sont pas vus.
+- Le module Users désactivé sans `rootpw` n'a été vérifié que par lecture du code.
+
+---
+
 ## 2026-11-30, nuit — les applications Android ne s'ouvraient plus, et le vaisseau sur trois thèmes
 
 *Demande : « je veux ce petit avion sur tous les thèmes sauf Constellation. En même temps, les apps Android ne fonctionnent plus ».*

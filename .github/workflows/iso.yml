@@ -251,6 +251,7 @@ jobs:
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             -v /mnt/gpg/rpm-gpg:/etc/pki/rpm-gpg:ro \
             -v /mnt/gpg2/rpm-gpg:/usr/share/pki/rpm-gpg:ro \
+            -v "$GITHUB_WORKSPACE/.github/iso/config.toml:/config.toml:ro" \
             quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8 \
               --type anaconda-iso \
               --rootfs ext4 \
@@ -279,6 +280,32 @@ jobs:
           echo "nom=$NOM"       >> "$GITHUB_OUTPUT"
           echo "taille=$TAILLE" >> "$GITHUB_OUTPUT"
 
+      - name: Verifier que l'ISO demande avant d'effacer
+        # L'ISO du 2026-12-05 a efface tous les disques d'un tout-en-un sans
+        # rien demander : son kickstart par defaut porte « clearpart --all »,
+        # « autopart » et « reboot ». .github/iso/config.toml le remplace. On
+        # relit ici le kickstart REELLEMENT grave dans l'ISO, et on refuse de
+        # publier si une seule de ces lignes y est revenue — un outil mis a
+        # jour, un config.toml non monte, et l'ISO redeviendrait muette.
+        run: |
+          set -euo pipefail
+          M=$(mktemp -d)
+          sudo mount -o loop,ro "/mnt/sortie/${{ steps.iso.outputs.nom }}" "$M"
+          trap 'sudo umount "$M"' EXIT
+          ls "$M"
+          KS=$(ls "$M"/*.ks 2>/dev/null || true)
+          test -n "$KS" || { echo "ECHEC : aucun kickstart a la racine de l'ISO." >&2; exit 1; }
+          for f in $KS; do echo "=== $f"; cat "$f"; done
+          if cat $KS | grep -nE '^[[:space:]]*(clearpart|zerombr|autopart|part|ignoredisk|reboot)([[:space:]]|$)'; then
+            echo "ECHEC : l'ISO efface ou partitionne sans demander (lignes ci-dessus)." >&2
+            exit 1
+          fi
+          cat $KS | grep -q '^ostreecontainer ' \
+            || { echo "ECHEC : plus de ligne ostreecontainer — l'ISO n'installerait pas S." >&2; exit 1; }
+          cat $KS | grep -q '^lang fr_CA' \
+            || { echo "ECHEC : le kickstart de .github/iso/config.toml n'est pas dans l'ISO." >&2; exit 1; }
+          echo "kickstart verifie : rien n'est efface ni partitionne sans passer par l'ecran."
+
       - name: Deposer l'ISO
         uses: actions/upload-artifact@v4
         with:
@@ -297,8 +324,9 @@ jobs:
           echo "ISO   : ${{ steps.iso.outputs.nom }}"
           echo "Poids : $(( ${{ steps.iso.outputs.taille }} / 1024 / 1024 )) Mio"
           echo ""
-          echo "Recuperation depuis la machine :"
-          echo "  gh run download <id> -n s-os-iso -D C:\\Users\\Ghis\\Downloads\\s-iso"
+          echo "Recuperation depuis la machine (TMPDIR sur disque : /tmp est un tmpfs trop petit) :"
+          echo "  TMPDIR=~/Téléchargements/.tmp gh run download <id> -n s-os-iso -D ~/Téléchargements/s-iso"
           echo ""
-          echo "Gravure sur la cle SanDisk, depuis un terminal ADMINISTRATEUR :"
-          echo "  powershell -ExecutionPolicy Bypass -File banc\\graver-iso-sur-cle.ps1 -Iso <chemin.iso>"
+          echo "Cle Ventoy : copier l'ISO sur la partition exFAT « Ventoy », rien a graver."
+          echo "L'installateur DEMANDE le disque, la langue, le clavier et le fuseau ;"
+          echo "le compte se cree au premier demarrage."

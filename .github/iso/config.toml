@@ -1,0 +1,43 @@
+# Configuration de l'ISO de S, lue par bootc-image-builder (/config.toml).
+#
+# POURQUOI CE FICHIER EXISTE. Sans lui, l'ISO s'installe SANS UNE QUESTION :
+# le kickstart que l'outil ecrit par defaut porte « clearpart --all » puis
+# « autopart » et « reboot --eject » (lu dans osbuild-base.ks et osbuild.ks de
+# l'ISO du 2026-12-05). Elle efface donc TOUS les disques de la machine qui
+# l'amorce, sans ecran de choix. C'est arrive le 2026-12-05 sur un tout-en-un
+# Vivo : son Windows 11 a disparu sans qu'on ait pu choisir le disque.
+#
+# CE QUE CHANGE UN KICKSTART FOURNI. Lu dans osbuild/images,
+# pkg/manifest/anaconda_installer_iso_tree.go : des qu'un contenu est donne
+# ici, l'outil n'ajoute PLUS que la ligne « ostreecontainer » et le %post
+# « bootc switch » vers ghcr.io. Ni clearpart, ni autopart, ni reboot, ni
+# langue, ni clavier, ni fuseau. Tout ce que ce fichier ne decide pas, Anaconda
+# le DEMANDE a l'ecran — a commencer par le disque.
+#
+# NE JAMAIS ECRIRE ICI : clearpart, zerombr, autopart, part, ignoredisk ou
+# reboot. Le workflow iso.yml relit le kickstart de l'ISO construite et
+# echoue s'il en trouve un — une ISO qui efface sans demander ne doit plus
+# jamais etre publiee.
+
+[customizations.installer.kickstart]
+contents = """
+# Valeurs proposees, toutes modifiables a l'ecran avant l'installation.
+lang fr_CA.UTF-8
+keyboard --xlayouts='ca(multix)'
+timezone America/Toronto
+"""
+
+# Les ecrans d'Anaconda. Par defaut, l'outil n'active pas la langue ni le
+# fuseau (osbuild/images, pkg/distro/defs/bootc_imagetype.go) : on les ajoute.
+#
+# Le compte, lui, reste au PREMIER DEMARRAGE, par plasma-setup — le chemin de S
+# depuis le 2026-08-20. Le creer ici aussi ferait demander deux comptes,
+# puisque plasma-setup tourne tant que /etc/plasma-setup-done n'existe pas.
+[customizations.installer.modules]
+enable = [
+  "org.fedoraproject.Anaconda.Modules.Localization",
+  "org.fedoraproject.Anaconda.Modules.Timezone",
+]
+disable = [
+  "org.fedoraproject.Anaconda.Modules.Users",
+]
