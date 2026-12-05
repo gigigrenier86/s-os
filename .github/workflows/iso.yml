@@ -233,6 +233,16 @@ jobs:
         # /mnt/podman derriere, par le montage lie de l'etape precedente. Le
         # chemin doit etre le meme dedans et dehors, sinon la base du magasin
         # refuse (voir l'etape precedente).
+        #
+        # L'OUTIL EST EPINGLE, PAS « :latest ». Le 2026-12-05, « :latest »
+        # (sha256:a829b782…, publie le 2026-11-24) est mort en quatre secondes :
+        # « cannot build manifest: requested repository not found: for
+        # distribution "bazzite-45" ». bootc-image-builder a ete archive et
+        # fondu dans image-builder, et la nouvelle version ne retombe plus sur
+        # Fedora pour une distribution qu'elle ne connait pas. On grave avec
+        # celle qui a fait l'ISO verte du 2026-11-13 (run 43522055101, config
+        # sha256:fa547303… relevee dans son journal, identique a ce digest).
+        # Pour monter : changer le digest ET refaire une ISO avant de s'y fier.
         run: |
           set -o pipefail
           sudo podman run --rm --privileged \
@@ -241,7 +251,7 @@ jobs:
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             -v /mnt/gpg/rpm-gpg:/etc/pki/rpm-gpg:ro \
             -v /mnt/gpg2/rpm-gpg:/usr/share/pki/rpm-gpg:ro \
-            quay.io/centos-bootc/bootc-image-builder:latest \
+            quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8 \
               --type anaconda-iso \
               --rootfs ext4 \
               "${IMAGE}:${{ inputs.tag }}" 2>&1 | tee /tmp/bib.log
