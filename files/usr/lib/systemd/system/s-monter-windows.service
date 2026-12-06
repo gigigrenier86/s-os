@@ -5,7 +5,9 @@ Documentation=man:systemd-mount(1)
 # le lien ~/Windows doit deja exister quand un compte s'ouvre une session.
 After=local-fs.target
 Before=display-manager.service
-ConditionPathExists=/etc/plasma-setup-done
+# Pas de condition sur /etc/plasma-setup-done : ce marqueur n'existe plus sur
+# une installation neuve (plasma-setup a quitte l'image, le compte vient
+# d'Anaconda). Le geste ne fait rien s'il n'y a pas de Windows a montrer.
 
 [Service]
 Type=oneshot

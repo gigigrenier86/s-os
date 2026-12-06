@@ -5,9 +5,9 @@ Documentation=man:systemd-mount(1)
 # ~/Disque doit deja exister quand un compte ouvre sa session.
 After=local-fs.target
 Before=display-manager.service
-# Meme condition que s-monter-windows : tant que l'assistant de creation de
-# compte n'a pas tourne, il n'y a aucun compte humain a servir.
-ConditionPathExists=/etc/plasma-setup-done
+# Aucune condition sur un marqueur de creation de compte : plasma-setup n'est
+# plus dans l'image (Fedora 45), le compte vient d'Anaconda et ce marqueur
+# n'est donc jamais ecrit. Le geste sait de lui-meme s'il n'y a rien a servir.
 
 [Service]
 Type=oneshot

@@ -30,14 +30,14 @@ timezone America/Toronto
 # Les ecrans d'Anaconda. Par defaut, l'outil n'active pas la langue ni le
 # fuseau (osbuild/images, pkg/distro/defs/bootc_imagetype.go) : on les ajoute.
 #
-# Le compte, lui, reste au PREMIER DEMARRAGE, par plasma-setup — le chemin de S
-# depuis le 2026-08-20. Le creer ici aussi ferait demander deux comptes,
-# puisque plasma-setup tourne tant que /etc/plasma-setup-done n'existe pas.
+# Le compte se cree ICI, dans Anaconda. Il se creait avant au premier demarrage
+# par plasma-setup, mais ce paquet n'est plus dans l'image depuis Fedora 45
+# (relevé le 2026-12-06 : ni plasma-setup.service, ni /usr/libexec/plasma-setup-
+# bootutil). Le desactiver ici a donne, sur le Vivo, une installation reussie
+# et un ecran de connexion sans aucun compte pour s'y connecter.
 [customizations.installer.modules]
 enable = [
   "org.fedoraproject.Anaconda.Modules.Localization",
   "org.fedoraproject.Anaconda.Modules.Timezone",
-]
-disable = [
   "org.fedoraproject.Anaconda.Modules.Users",
 ]
