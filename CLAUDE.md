@@ -22,7 +22,13 @@ Interface en français.
 - Branchée sur un Windows entre 17 h 41 et 17 h 52, elle est revenue avec deux dégâts :
   - l'**entrée 2 du MBR mise à zéro** (la partition VTOYEFI, donc l'amorçage UEFI) ;
   - **305 octets de VTOYEFI mis à zéro** : saut, étiquette `FAT16`, signature `55AA`, et des entrées de FAT.
-- Les ISO étaient intactes. Ventoy écrit `ventoy.disk.img` brut (`VentoyWorker.sh:346`) : ces écarts ne viennent donc pas de l'installateur. Qui les a écrits côté Windows : **non établi**.
+- Les ISO étaient intactes. Ventoy écrit `ventoy.disk.img` brut (`VentoyWorker.sh:346`) : ces écarts ne viennent donc pas de l'installateur de Ventoy.
+- **Le coupable le plus probable n'est pas Windows, c'est l'ISO de S elle-même.** La clé a servi à démarrer l'installation de S sur le Vivo. Après la réparation, elle y a resservi une seconde fois et elle est revenue **avec la même panne** :
+  - l'entrée 2 est de nouveau à zéro ;
+  - cette fois, **11 octets seulement** diffèrent de l'image Ventoy : le saut, `FAT16` et `55AA`. C'est exactement la trace d'un `wipefs`.
+  - `clearpart --all` efface donc tous les disques vus, **clé USB comprise**, sauf la partition qui porte la source d'installation.
+  - Les 294 autres écarts du premier passage (entrées de FAT) restent **non expliqués** ; Windows, qui y a laissé un `System Volume Information`, est un candidat.
+- Réparée deux fois, de la même façon.
 - Réparé en réécrivant `ventoy.disk.img` et l'entrée 2, avec une sauvegarde préalable dans le scratchpad. Contrôles :
   - sha256 de VTOYEFI égal à l'image de Ventoy ;
   - `core.img` et le code d'amorçage identiques ;
@@ -44,8 +50,16 @@ Interface en français.
 - **Garde dans `iso.yml` :** le workflow monte l'ISO produite, affiche ses `.ks` et **échoue** si l'un d'eux contient `clearpart`, `zerombr`, `autopart`, `part`, `ignoredisk` ou `reboot`, ou s'il manque `ostreecontainer` ou la config. Éprouvée dans les deux sens sur des copies des deux kickstarts.
 - **Un essai à blanc local n'a pas abouti :** `bootc-image-builder manifest` sans root bute sur le magasin overlay (« not supported over overlayfs »). Le refaire en root coûtait ~2,5 Go sur un `/var` à 92 %. C'est la garde de la CI qui fait foi.
 
+**Construite et posée (mesuré).**
+- Run `47582297537` sur `0d2b82a`, vert. La garde a affiché les deux `.ks` gravés : `ostreecontainer`, le `%post bootc switch`, `lang`/`keyboard`/`timezone`, et aucune ligne qui efface.
+- L'ISO porte l'image `44.20261205.c0f83f4`, lue dans les étiquettes de l'OCI de l'ISO.
+- Sur la clé : `S-s-os-20261205-choix.iso`, sha256 `9be7f941…`, relue depuis la clé après remontage. L'ancienne ISO, celle qui efface, a été retirée de la clé, et les deux copies locales effacées.
+- *Pièges payés :*
+  - Cette clé **écrit à 2-3 Mo/s**. Extraire le zip de l'artefact sur la clé même (lecture et écriture mêlées) a dépassé mon `timeout` de 50 min.
+  - Il faut extraire sur le NVMe, vérifier, puis copier d'un trait. Le `sync` final prend encore une vingtaine de minutes.
+
 **Non prouvé :**
-- L'ISO corrigée n'a pas encore tourné en CI ni démarré.
+- L'ISO corrigée n'a pas encore démarré.
 - Les écrans réellement montrés par cette version d'Anaconda ne sont pas vus.
 - Le module Users désactivé sans `rootpw` n'a été vérifié que par lecture du code.
 
