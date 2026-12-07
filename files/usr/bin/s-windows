@@ -567,8 +567,15 @@ preparer() {
     # prefixe — voir s_windows_pause.
     local reprise; reprise="$(s_windows_pause)"
     trap 's_windows_reprendre "$reprise"' RETURN
-    s_windows_deplier || s_echec "Proton n'a pas pu etre deplie" \
-        "L'archive $S_PROTON_ARCHIVE est absente ou illisible."
+    # Proton ne vit plus dans l'image (2026-12-06) : s'il manque, on le dit AVANT
+    # le telechargement — 600 Mo sans un mot ressembleraient a un gel.
+    if [ ! -x "$(s_windows_proton)/files/bin/wineserver" ] && [ ! -f "$S_PROTON_ARCHIVE" ]; then
+        _dire_windows "Premiere utilisation" \
+            "Telechargement de Proton (environ 600 Mo), une seule fois. Il faut le reseau." \
+            folder-download
+    fi
+    s_windows_deplier || s_echec "Proton n'a pas pu etre telecharge ou deplie" \
+        "$(cat "$S_PROTON_RACINE/.dernier-echec" 2>/dev/null | tail -3 | tr '\n' ' ')Verifie le reseau, puis relance. Source : $(cat /usr/lib/s/windows/proton.url 2>/dev/null)"
 
     if [ ! -d "$S_WIN_PFX/drive_c" ]; then
         _dire_windows "Premiere utilisation" "Preparation du Windows de S, une minute."

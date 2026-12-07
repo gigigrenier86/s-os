@@ -10,9 +10,11 @@
 # found ». Meme famille que le piege /opt d ostree : un chemin qui semble libre
 # ne l est pas.
 #
-# D ou cette forme : l ARCHIVE entre dans l image, et s-ouvrir-exe la deplie
-# dans le dossier personnel au premier usage. Le reseau disparait du chemin
-# critique ; il ne reste qu une decompression locale.
+# D ou la forme retenue : l archive se deplie dans le dossier personnel, que
+# pressure-vessel partage volontiers. Elle ENTRAIT dans l image jusqu au
+# 2026-12-06 (571 Mo, recopies depuis la cle a chaque installation) ; elle se
+# TELECHARGE maintenant au premier usage, verifiee par le meme sha512 — voir
+# s_windows_deplier (windows.sh) et la fin de ce script.
 set -euxo pipefail
 
 DEST=/usr/lib/s/windows
@@ -107,13 +109,27 @@ DOSSIER_ARCHIVE="$(tar tzf "$TRAVAIL/proton.tar.gz" | head -1 | cut -d/ -f1 || t
 [ "$(tar tzf "$TRAVAIL/proton.tar.gz" | grep -cx "$DOSSIER_ARCHIVE/files/bin/wineserver")" = "1" ] \
     || { echo "ECHEC : l'archive Proton ne contient pas $DOSSIER_ARCHIVE/files/bin/wineserver — s_windows_deplier ne saurait pas la juger complete." >&2; exit 1; }
 
-install -m 0644 "$TRAVAIL/proton.tar.gz" "$DEST/proton.tar.gz"
+# L'ARCHIVE N'ENTRE PLUS DANS L'IMAGE — CHANGE LE 2026-12-06. Elle pesait
+# 571 Mo compresses dans l'image publiee, donc dans CHAQUE installation (copiee
+# depuis la cle a 2-3 Mo/s), pour un usage qui n'arrive qu'au premier .exe.
+# Tout ce qui precede ce paragraphe tourne quand meme, A LA CONSTRUCTION : la
+# version existe, l'archive se telecharge, son sha512 colle, sa mise en page
+# porte le temoin de completude. Si GitHub retirait cette version, c'est la
+# CONSTRUCTION qui echouerait, pas l'utilisateur au premier double-clic.
+#
+# Ce que l'image garde : les trois petits fichiers dont s_windows_deplier a
+# besoin pour retelecharger la MEME archive, verifiee par le MEME condensat.
+#   proton.version  le nom du dossier (verite unique, lue par tout le monde)
+#   proton.url      ou la prendre
+#   proton.sha512   ce qu'elle doit valoir — jamais un octet sans cela
 printf '%s\n' "$DOSSIER_ARCHIVE" > "$DEST/proton.version"
+printf '%s\n' "${URL}/${TAG}-x86_64.tar.gz" > "$DEST/proton.url"
+printf '%s\n' "$ATTENDU" > "$DEST/proton.sha512"
 rm -rf "$TRAVAIL"
 
 set +x
-echo "Proton pre-cuit : $TAG" || true
-du -sh "$DEST/proton.tar.gz" || true
+echo "Proton : $TAG (verifie, NON pre-cuit — telecharge au premier usage)" || true
+ls -la "$DEST" || true
 
 # ---------------------------------------------------------------------------
 # icoutils : wrestool et icotool sortent l icone d un binaire Windows de sa

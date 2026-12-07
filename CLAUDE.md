@@ -8,6 +8,43 @@ Interface en français.
 
 ---
 
+## 2026-12-06 — le compte manquait à l'installation, et trois pièces sortent de l'image
+
+*Demandes : « l'installation est un succès mais je ne peux pas me connecter faute de nom d'utilisateur et mot de passe », puis « l'installation est vraiment longue, quelles options pour qu'elle soit rapide sans manquer de rien ? », puis « construis les déplacements ».*
+
+**Le compte (mesuré).**
+- Sur la base Fedora 45, `plasma-setup` n'existe plus : ni `plasma-setup.service`, ni `/usr/libexec/plasma-setup-bootutil`. L'assistant de compte du premier démarrage n'existe donc plus sur une installation neuve.
+- J'avais désactivé le module Users de l'installateur en supposant que `plasma-setup` créerait le compte. Cette supposition venait de ce fichier (2026-08-20), jamais recoupée avec l'image actuelle. Résultat sur le Vivo : installation réussie, écran de connexion sans aucun compte.
+- Corrigé : `.github/iso/config.toml` réactive Users, donc Anaconda demande le compte. Les trois unités qui attendaient `/etc/plasma-setup-done` (`s-corriger-machine`, `s-grand-disque`, `s-monter-windows`) n'y sont plus liées : ce marqueur ne s'écrit plus jamais, elles ne démarraient donc jamais sur une installation neuve.
+- ISO `S-s-os-20261206-compte.iso` posée sur la clé (sha256 `79507598…`, relu après remontage). Elle n'a **pas démarré**.
+
+**Trois pièces sortent de l'image, pour raccourcir l'installation.** Mesuré : `/usr` pèse 15 Go, dont environ 3 Go optionnels de S ; le gros vient de la base Bazzite.
+
+| Pièce | Avant | Maintenant |
+|---|---|---|
+| Proton (~570 Mo) | archive dans l'image | l'image garde `proton.version`, `proton.url`, `proton.sha512` ; `s_windows_deplier` télécharge, vérifie le sha512, déplie |
+| libhoudini (69 Mo) | archive dans l'image | `s-android --traduction-arm` la télécharge (condensat inchangé) |
+| LibreOffice (328 Mo) | paquets RPM | Flatpak Flathub `org.libreoffice.LibreOffice`, posé par `s-options` (`--user`, sans mot de passe) |
+
+- **La construction vérifie toujours tout** : `41-windows.sh` télécharge encore l'archive pour contrôler version, sha512 et mise en page ; `21-android-arm.sh` contrôle la source et son MD5. Si l'amont retire un fichier, c'est la CI qui échoue, pas l'utilisateur.
+- **`s-options` (nouveau)** : liste des pièces absentes, tout coché d'avance, proposée une fois à la première session (`s-options.service`, `Type=simple` exprès : une boîte qui attend un humain ne doit pas retenir le démarrage), puis au menu sous « Options de S ». Proton et la traduction ARM se posent aussi tout seuls au premier usage ; LibreOffice n'a pas de déclencheur, d'où l'écran.
+- **Les cinq lanceurs Microsoft 365 web restent** dans l'image.
+- Contrôles de construction ajoutés dans `40-coutures.sh` : les trois fichiers Proton existent et l'archive n'est pas revenue ; `libhoudini.zip` et `/usr/lib64/libreoffice` non plus ; les deux endroits du condensat ARM concordent ; `s-options` et son unité sont en place. Balayage par motif : 57 contrôles verts.
+
+**Éprouvé :**
+- Le téléchargement de Proton contre un serveur local et une fausse archive, cinq cas : sha512 bon, sha512 faux (rien déposé, aucun reste), déjà présent (aucun réseau), réseau mort (message lisible), archive posée à la main (prioritaire).
+- `s-options` avec des doublures de `kdialog`, `flatpak`, `s-windows` et `s-android` : tout coché, annulation, second passage silencieux, un échec n'empêche pas les autres.
+- L'identifiant `org.libreoffice.LibreOffice` existe sur Flathub (331 Mo à télécharger, 804 Mo installés).
+
+**Non prouvé :**
+- Rien n'est construit ni dans l'image. Aucune CI n'a tourné sur ces changements.
+- **Le gain n'est pas mesuré.** Environ 970 Mo compressés en moins ; je n'ai jamais chronométré l'installation ni la lecture de la clé. La part de la base Bazzite reste dominante.
+- Le vrai Flatpak LibreOffice n'a pas été installé, le vrai téléchargement de Proton (600 Mo depuis GitHub) n'a pas été rejoué, l'écran de choix n'a jamais été vu avec un vrai `kdialog`.
+- Sur cette machine, la mise à jour fera disparaître LibreOffice (RPM) ; il faudra le reposer par « Options de S ». Proton déjà déplié dans le dossier personnel reste.
+- **Faute à retenir :** une affirmation écrite dans ce fichier en août (« plasma-setup crée le compte ») a servi de preuve en décembre sans être revérifiée sur l'image courante.
+
+---
+
 ## 2026-12-05 — la clé Ventoy, et une ISO de S qui effaçait tout sans demander
 
 *Demandes : « refais ma clé USB en bootable pour S et Windows 11 », puis « vérifie la clé », puis « l'installation stagne à deployment starting… et je n'ai pas l'option de choisir où je l'installe », puis « rewrite the S iso so that we can choose everything before installing ».*

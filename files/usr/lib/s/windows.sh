@@ -194,18 +194,59 @@ s_windows_pret() {
 # ailleurs (meme systeme de fichiers, donc « mv » est un simple renommage,
 # atomique), et « wineserver » sert de temoin de completude. Un dossier partiel
 # d'une version anterieure de ce code est remplace au lieu d'etre cru.
+# L'ARCHIVE N'EST PLUS DANS L'IMAGE (2026-12-06) : /usr/lib/s/windows ne porte
+# que proton.version, proton.url et proton.sha512. Elle se telecharge ici, dans
+# le dossier de depliage — meme disque que la destination, donc le mv final
+# reste un renommage — et ne se deplie QUE si son sha512 colle a celui que la
+# construction a verifie. Si une archive est deja posee (image plus ancienne,
+# ou S_PROTON_ARCHIVE pointe sur un essai), elle prime : aucun reseau.
+#
+# Rend 0 si Proton est la, 1 sinon. Le pourquoi d'un echec est ecrit dans
+# $S_PROTON_RACINE/.dernier-echec — l'appelant (s-windows) le cite, puisque
+# cette fonction n'a pas le droit de parler a l'ecran.
+s_windows_telecharger_proton() {
+    local url attendu obtenu
+    # S_WIN_META : meme principe que S_BIN/S_LIB — n'existe que pour essayer ce
+    # chemin avec une fausse archive, sans toucher a /usr (lecture seule).
+    local meta="${S_WIN_META:-/usr/lib/s/windows}"
+    url="$(cat "$meta/proton.url" 2>/dev/null)" || true
+    attendu="$(cat "$meta/proton.sha512" 2>/dev/null)" || true
+    if [ -z "$url" ] || [ -z "$attendu" ]; then
+        echo "l'image ne porte ni proton.url ni proton.sha512" > "$S_PROTON_RACINE/.dernier-echec"
+        return 1
+    fi
+    # --retry-all-errors : un reseau qui tousse ne doit pas perdre 600 Mo deja
+    # tires. -C - reprend un telechargement coupe au meme endroit.
+    if ! curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -C - \
+            -o "$1" "$url" 2>"$S_PROTON_RACINE/.dernier-echec"; then
+        return 1
+    fi
+    obtenu="$(sha512sum "$1" | cut -d' ' -f1)"
+    if [ "$obtenu" != "$attendu" ]; then
+        printf 'sha512 different de celui verifie a la construction\n  attendu %s\n  obtenu  %s\n' \
+            "$attendu" "$obtenu" > "$S_PROTON_RACINE/.dernier-echec"
+        rm -f "$1"
+        return 1
+    fi
+    return 0
+}
+
 s_windows_deplier() {
-    local version dest tmp
+    local version dest tmp archive
     version="$(s_windows_version)"
     dest="$S_PROTON_RACINE/$version"
     [ -x "$dest/files/bin/wineserver" ] && return 0
-    [ -f "$S_PROTON_ARCHIVE" ] || return 1
     mkdir -p "$S_PROTON_RACINE"
     tmp="$(mktemp -d "$S_PROTON_RACINE/.depliage-XXXXXX")" || return 1
-    if tar xzf "$S_PROTON_ARCHIVE" -C "$tmp" \
+    archive="$S_PROTON_ARCHIVE"
+    if [ ! -f "$archive" ]; then
+        archive="$tmp/proton.tar.gz"
+        s_windows_telecharger_proton "$archive" || { rm -rf "$tmp"; return 1; }
+    fi
+    if tar xzf "$archive" -C "$tmp" \
        && [ -x "$tmp/$version/files/bin/wineserver" ]; then
         rm -rf "$dest"
-        mv "$tmp/$version" "$dest" && rmdir "$tmp"
+        mv "$tmp/$version" "$dest" && rm -rf "$tmp"
         return $?
     fi
     rm -rf "$tmp"

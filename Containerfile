@@ -40,8 +40,9 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 
 # libhoudini (traduction ARM d'Android, ~66 Mo) — Code Noir assume, voir
 # CLAUDE.md 2026-08-30 : proprietaire, sans licence documentee, MD5 seul.
-# Decision prise avec l'utilisateur. Pre-cuit ici, jamais installe ici —
-# seul « s-android --traduction-arm » l'extrait, sur la machine qui le demande.
+# Plus pre-cuit depuis le 2026-12-06 : cette etape ne fait que verifier que la
+# source repond encore avec le bon condensat. « s-android --traduction-arm »
+# le telecharge et l'extrait, sur la machine qui le demande.
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache/libdnf5,sharing=locked \
     --mount=type=tmpfs,dst=/tmp \
@@ -65,11 +66,9 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     bash /ctx/build_files/27-applications.sh
 
-# LibreOffice — Writer, en francais
-RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
-    --mount=type=cache,dst=/var/cache/libdnf5,sharing=locked \
-    --mount=type=tmpfs,dst=/tmp \
-    bash /ctx/build_files/28-bureautique.sh
+# LibreOffice n'est plus dans l'image (2026-12-06) : 328 Mo recopies a chaque
+# installation. Il se pose a la demande, en Flatpak, par « s-options » (voir
+# files/usr/bin/s-options). Les cinq lanceurs Microsoft 365 web restent, eux.
 
 # Lecteur IPTV natif — mpv seul, quelques Mo (playlists/QML deposes par COPY)
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
@@ -84,7 +83,10 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     bash /ctx/build_files/54-recomplauncher.sh
 
-# L archive de Proton (468 Mo) — gros et stable
+# Proton : version, adresse et sha512 verifies ici, archive (~570 Mo) NON posee
+# dans l'image depuis le 2026-12-06 — s_windows_deplier la telecharge au premier
+# usage. Etape gardee a cette place : elle ne touche plus qu'a trois petits
+# fichiers, mais son ordre ne change rien a ce qui suit.
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache/libdnf5,sharing=locked \
     --mount=type=tmpfs,dst=/tmp \

@@ -31,10 +31,10 @@ portail=$(systemctl --user is-active xdg-desktop-portal.service 2>/dev/null)
 # -------------------------------------------------------------- WINDOWS ----
 titre "WINDOWS"
 if present umu-run; then dire "moteur umu" "$(oui "$(command -v umu-run)")"; else dire "moteur umu" "$(non 'absent')"; fi
-if [ -f /usr/lib/s/windows/proton.tar.gz ]; then
-    dire "Proton dans l'image" "$(oui "$(cat /usr/lib/s/windows/proton.version 2>/dev/null || echo present) — aucun telechargement")"
+if [ -f /usr/lib/s/windows/proton.version ]; then
+    dire "Proton demande par l'image" "$(oui "$(cat /usr/lib/s/windows/proton.version 2>/dev/null || echo present) — telecharge au premier usage")"
 else
-    dire "Proton dans l'image" "$(tiede 'absent — umu le telechargera (~800 Mo)')"
+    dire "Proton demande par l'image" "$(tiede 'aucune version declaree — umu le telechargera (~800 Mo)')"
 fi
 PFX="$HOME/.local/share/S/windows"
 [ -f "$PFX/pfx/user.reg" ] && PFX="$PFX/pfx"

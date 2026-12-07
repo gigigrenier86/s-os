@@ -1,0 +1,143 @@
+#!/usr/bin/bash
+# Les options de S — ce qui n'est PAS dans l'image, et qui se pose a la demande.
+#
+# POURQUOI CE GESTE EXISTE. Le 2026-12-06 l'installation de S (copiee depuis
+# une cle USB qui lit a quelques Mo/s) etait « vraiment longue ». Trois pieces
+# qui ne servent pas a tout le monde sortent donc de l'image et se posent ici :
+#
+#   Windows     Proton (~600 Mo)            telecharge puis deplie dans le dossier personnel
+#   Android ARM libhoudini (~70 Mo)         telecharge, installe dans l'overlay d'Android (mot de passe)
+#   LibreOffice Flatpak de Flathub (~330 Mo) installation « --user », sans mot de passe
+#
+# Aucune n'est obligatoire : chacune se pose TOUTE SEULE au premier usage qui la
+# demande, sauf LibreOffice, qui n'a pas de declencheur — d'ou ce menu.
+#
+#   s-options            ouvre la liste, a n'importe quel moment (menu « Options de S »)
+#   s-options --accueil  la meme liste, UNE SEULE FOIS par compte, a la premiere
+#                        session (tire par s-options.service)
+#
+# Ce qui est deja pose n'est pas propose. Tout est coche d'avance : « sans manquer
+# de rien » veut dire qu'on decoche pour renoncer, pas qu'on coche pour avoir.
+set -uo pipefail
+source /usr/bin/s-monde
+
+MARQUE="$S_ETAT/options-proposees"
+MODE="${1:-}"
+JOURNAL="$S_ETAT/options.log"
+
+if [ "$MODE" = "--accueil" ]; then
+    [ -f "$MARQUE" ] && exit 0
+fi
+
+s_verrou options
+
+# --- Ce qui est deja la -----------------------------------------------------
+version_proton="$(cat /usr/lib/s/windows/proton.version 2>/dev/null || true)"
+
+pose_windows() {
+    # Le meme temoin que s_windows_deplier : le binaire que Proton demande en premier.
+    [ -n "$version_proton" ] \
+        && [ -x "$S_PROTON_RACINE/$version_proton/files/bin/wineserver" ]
+}
+pose_arm() {
+    [ -f /var/lib/waydroid/overlay/system/lib64/libhoudini.so ]
+}
+pose_libreoffice() {
+    flatpak info org.libreoffice.LibreOffice >/dev/null 2>&1
+}
+
+# --- La liste ----------------------------------------------------------------
+# Un « tag » par option : c'est lui que kdialog rend. L'ordre est celui des
+# installations — l'ARM en dernier, parce qu'elle demande un mot de passe et
+# qu'on ne veut pas bloquer les deux autres derriere une fenetre.
+args=()
+if [ -n "$version_proton" ] && ! pose_windows; then
+    args+=(windows "Programmes Windows — Proton, environ 600 Mo" on)
+fi
+if ! pose_libreoffice; then
+    args+=(libreoffice "LibreOffice — texte, tableur, presentations, environ 330 Mo" on)
+fi
+if ! pose_arm; then
+    args+=(arm "Applications Android en ARM — environ 70 Mo, un mot de passe sera demande" on)
+fi
+
+[ "$MODE" = "--accueil" ] && touch "$MARQUE"
+
+if [ "${#args[@]}" -eq 0 ]; then
+    s_dire "Options de S" "Tout est deja pose." dialog-information
+    exit 0
+fi
+
+choix="$(kdialog --title "Options de S" --separate-output --checklist \
+"Ces programmes ne sont pas dans l'image de S, pour que l'installation soit plus courte.
+Ils se telechargent maintenant, ou tout seuls au premier usage (sauf LibreOffice).
+
+Il faut le reseau." \
+    "${args[@]}" 2>/dev/null)" || {
+    s_dire "Options de S" \
+"Rien de telecharge. Windows et Android ARM se poseront tout seuls au premier usage ; \
+LibreOffice se pose depuis « Options de S » dans le menu." dialog-information
+    exit 0
+}
+
+echo "--- $(date -Is) : $(echo "$choix" | tr '\n' ' ')" >>"$JOURNAL"
+
+reussis=()
+echoues=()
+
+# Un tag, une fonction. Chacune rend 0 ou non : une option qui echoue ne doit
+# jamais empecher les suivantes (le reseau peut tomber au milieu de trois).
+poser_windows() {
+    s_dire "Options de S" "Windows : telechargement de Proton, quelques minutes…" folder-download
+    /usr/bin/s-windows --preparer >>"$JOURNAL" 2>&1
+}
+poser_libreoffice() {
+    s_dire "Options de S" "LibreOffice : telechargement, quelques minutes…" folder-download
+    # « --if-not-exists » : le depot utilisateur n'existe pas sur une machine neuve.
+    flatpak remote-add --user --if-not-exists flathub \
+        https://dl.flathub.org/repo/flathub.flatpakrepo >>"$JOURNAL" 2>&1 || return 1
+    flatpak install --user --noninteractive --or-update flathub \
+        org.libreoffice.LibreOffice >>"$JOURNAL" 2>&1 || return 1
+    s_rafraichir_menu
+}
+poser_arm() {
+    s_dire "Options de S" "Android : traduction ARM, un mot de passe va etre demande." phone
+    /usr/bin/s-android --traduction-arm >>"$JOURNAL" 2>&1
+}
+
+# Joindre avec « , » : IFS ne sait joindre qu'avec UN caractere, ce qui colle les
+# noms (« Windows,LibreOffice »).
+joindre() {
+    local premier=1 x
+    for x in "$@"; do
+        if [ "$premier" = 1 ]; then printf '%s' "$x"; premier=0; else printf ', %s' "$x"; fi
+    done
+}
+
+nom_de() {
+    case "$1" in
+        windows) echo "Windows" ;;
+        libreoffice) echo "LibreOffice" ;;
+        arm) echo "Android ARM" ;;
+    esac
+}
+
+for tag in windows libreoffice arm; do
+    grep -qx "$tag" <<<"$choix" || continue
+    # « || true » apres le test, pas apres l'appel : on veut le code de la fonction.
+    if "poser_$tag"; then
+        reussis+=("$(nom_de "$tag")")
+    else
+        echoues+=("$(nom_de "$tag")")
+    fi
+done
+
+if [ "${#reussis[@]}" -gt 0 ]; then
+    s_dire "Options de S" "Pose : $(joindre "${reussis[@]}")." dialog-information
+fi
+if [ "${#echoues[@]}" -gt 0 ]; then
+    s_dire "Options de S" \
+"Pas pose : $(joindre "${echoues[@]}"). Verifie le reseau, puis rouvre « Options de S ». Detail : $JOURNAL" dialog-error
+    exit 1
+fi
+exit 0

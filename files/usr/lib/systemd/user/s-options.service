@@ -1,0 +1,18 @@
+[Unit]
+Description=S - options de premiere session (Windows, Android ARM, LibreOffice)
+# MEME PATRON QUE s-accueil.service : un marqueur DANS le script
+# ($S_ETAT/options-proposees), jamais ConditionPathExists=!, pour une seule
+# fois dans la vie du compte.
+#
+# Type=simple, PAS oneshot, et c'est voulu : la boite de choix attend l'utilisateur
+# sans limite, et un oneshot garderait son travail de demarrage ouvert tant
+# qu'elle l'est. s-accueil.service, lui, a un TimeoutStartSec=60 — une boite qui
+# attend un humain y serait tuee.
+After=s-session.target s-accueil.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/s-options --accueil
+
+[Install]
+WantedBy=s-session.target

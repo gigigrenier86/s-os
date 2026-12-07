@@ -255,18 +255,18 @@ s_android_lancer() {
 # contre une corruption de telechargement, pas contre une substitution
 # deliberee). DECISION PRISE AVEC L'UTILISATEUR, jamais a sa place.
 #
-# L'ARCHIVE EST DANS L'IMAGE DEPUIS LE 2026-08-30 (build_files/21-android-
-# arm.sh, /usr/lib/s/android/libhoudini.zip) — DECISION REPRISE AVEC
-# L'UTILISATEUR, question posee deux fois : la premiere reponse voulait le
-# binaire hors de l'image publique, la seconde l'a renversee sciemment («
-# ce qui fonctionne ici doit fonctionner partout, sur tous les aspects »).
-# S vise a servir d'autres que son seul utilisateur actuel ; distribuer le
-# binaire, sous la signature de S, a quiconque tire l'image publique en est
-# la consequence assumee. CE QUI RESTE UN GESTE, LUI, C'EST L'INSTALLATION
-# : l'extraction dans /var/lib/waydroid/overlay et la pose des proprietes
-# ne peuvent pas se faire a la construction (Android n'existe pas encore
-# a cet instant) — seul « s-android --traduction-arm », sur la machine qui
-# le demande, les declenche.
+# L'ARCHIVE A ETE DANS L'IMAGE DU 2026-08-30 AU 2026-12-06 (build_files/21-
+# android-arm.sh) — DECISION PRISE AVEC L'UTILISATEUR, question posee deux
+# fois : « ce qui fonctionne ici doit fonctionner partout ». Elle en est
+# ressortie le 2026-12-06 pour une raison de poids, pas de principe : 69 Mo
+# recopies depuis la cle a chaque installation, pour un usage que beaucoup
+# n'auront jamais. Elle se TELECHARGE maintenant ici, au moment du geste, avec
+# le meme condensat ; la construction, elle, verifie encore que la source
+# repond et vaut ce condensat (21-android-arm.sh). CE QUI RESTE UN GESTE, LUI,
+# C'EST L'INSTALLATION : l'extraction dans /var/lib/waydroid/overlay et la pose
+# des proprietes ne peuvent pas se faire a la construction (Android n'existe
+# pas encore a cet instant) — seul « s-android --traduction-arm », sur la
+# machine qui le demande, les declenche.
 #
 # SEULE LA VERSION ANDROID 13 EST CABLEE : c'est celle de cette image
 # (LineageOS 20.0, sdk 33 — mesure par android_plateforme.py). Android 11
@@ -292,16 +292,15 @@ s_android_traduction_arm_installer() {
     rm -rf "$travail"
     mkdir -p "$travail"
 
-    # PRE-CUIT DANS L'IMAGE DEPUIS LE 2026-08-30 (build_files/21-android-arm.sh)
-    # — meme principe que Proton (41-windows.sh) : le reseau ne sert que si
-    # l'image ne porte pas deja l'archive (une image plus ancienne, ou un
-    # essai lance depuis le depot par S_LIB). On COPIE ce que l'image porte
-    # plutot que d'y pointer directement, pour ne jamais toucher a un fichier
-    # qui vit sous /usr — meme s'il ne serait ici que lu.
+    # TELECHARGE ICI DEPUIS LE 2026-12-06 : l'image ne porte plus l'archive.
+    # Si une image plus ancienne la porte encore, ou si un essai la pose
+    # a la main, on la COPIE plutot que d'y pointer, pour ne jamais toucher
+    # a un fichier qui vit sous /usr — meme s'il ne serait ici que lu.
     local precuit="/usr/lib/s/android/libhoudini.zip"
     if [ -f "$precuit" ]; then
         cp "$precuit" "$travail/libhoudini.zip"
-    elif ! curl -fsSL --retry 3 -o "$travail/libhoudini.zip" "$S_HOUDINI_URL"; then
+    elif ! curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            -o "$travail/libhoudini.zip" "$S_HOUDINI_URL"; then
         echo "telechargement de libhoudini echoue" >&2
         rm -rf "$travail"
         return 1

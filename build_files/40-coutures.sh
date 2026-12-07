@@ -395,7 +395,23 @@ fi
 #    Proton valide, et chaque lancement echouait ensuite sans explication.
 grep -q '\.depliage-XXXXXX' /usr/lib/s/windows.sh \
     || { echo "ECHEC : s_windows_deplier ne deplie plus a cote avant d'echanger — un depliage coupe laisserait un Proton partiel." >&2; exit 1; }
-echo "  s-windows      : condition de demarrage, limite de redemarrage, binaire wine et depliage controles"
+# 4. Proton ne vit plus dans l'image : elle ne porte que de quoi le retelecharger,
+#    et le verifier. Sans proton.url ou proton.sha512, le premier .exe d'une
+#    machine neuve n'aurait rien a telecharger ; avec l'archive de retour, on
+#    repayerait 570 Mo par installation sans que rien ne le dise.
+for f in proton.version proton.url proton.sha512; do
+    test -s "/usr/lib/s/windows/$f" \
+        || { echo "ECHEC : /usr/lib/s/windows/$f absent — s_windows_deplier ne saurait pas retelecharger Proton." >&2; exit 1; }
+done
+[ ! -e /usr/lib/s/windows/proton.tar.gz ] \
+    || { echo "ECHEC : l'archive de Proton est de retour dans l'image — elle devait se telecharger au premier usage (41-windows.sh)." >&2; exit 1; }
+grep -qE '^https://github\.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton[0-9]' /usr/lib/s/windows/proton.url \
+    || { echo "ECHEC : proton.url ne vise plus une release GE-Proton." >&2; exit 1; }
+grep -qE '^[0-9a-f]{128}$' /usr/lib/s/windows/proton.sha512 \
+    || { echo "ECHEC : proton.sha512 n'est pas un sha512." >&2; exit 1; }
+grep -q 's_windows_telecharger_proton' /usr/lib/s/windows.sh \
+    || { echo "ECHEC : s_windows_deplier ne sait plus telecharger Proton." >&2; exit 1; }
+echo "  s-windows      : condition de demarrage, limite de redemarrage, binaire wine et depliage controles; Proton se telecharge au premier usage"
 
 # --- L'EGALISEUR RESIDENT — MEME PATRON QUE s-windows.service --------------
 # L'etoile « Egaliseur » pilote EasyEffects par sa ligne de commande, qui a
@@ -534,28 +550,54 @@ assert noms and noms[0].strip(), "le lecteur n'a rendu aucun nom pour %s" % cand
 print("  polices.py     : %s -> %r" % (candidats[0].rsplit("/", 1)[-1], noms[0]))
 ESSAI_POLICES
 
-# --- LA TRADUCTION ARM : L'ARCHIVE DANS L'IMAGE, L'INSTALLATION EN GESTE ----
+# --- LA TRADUCTION ARM : TELECHARGEE AU GESTE, PLUS DANS L'IMAGE ------------
 # Mesure du 2026-08-30 : Android n'a aucune traduction ARM sur cette machine
 # (ro.product.cpu.abilist = x86_64,x86 seul), et la seule source qui existe
 # (celle de l'amont, ublue-os/waydroid_script) est un binaire proprietaire
-# sans licence documentee — Code Noir nomme dans CLAUDE.md, decision prise
-# deux fois avec l'utilisateur : la seconde a choisi de le distribuer dans
-# l'image publique, pour que ce qui marche ici marche aussi ailleurs.
-# L'ARCHIVE entre donc par 21-android-arm.sh (verifiee, avant COPY) ;
-# L'INSTALLATION, elle, reste un geste — /var/lib/waydroid n'existe pas a
-# la construction, et Android peut ne pas etre initialise du tout sur la
-# machine qui recoit cette image.
-test -s /usr/lib/s/android/libhoudini.zip \
-    || { echo "ECHEC : l'archive libhoudini a disparu de l'image (21-android-arm.sh)." >&2; exit 1; }
-[ "$(md5sum /usr/lib/s/android/libhoudini.zip | cut -d' ' -f1)" = "f8cf5db10e5fdb9b77e98e515a9b08c9" ] \
-    || { echo "ECHEC : l'archive libhoudini posee dans l'image ne correspond plus au condensat publie." >&2; exit 1; }
+# sans licence documentee — Code Noir nomme dans CLAUDE.md.
+# Du 2026-08-30 au 2026-12-06 l'archive (69 Mo) entrait dans l'image ; elle
+# se telecharge maintenant au geste (s-android --traduction-arm), avec le meme
+# condensat. 21-android-arm.sh verifie a la construction que la source repond
+# encore et vaut ce condensat — ce controle-ci verifie que les DEUX endroits
+# ou ce condensat est ecrit concordent, et qu'aucune archive ne s'est glissee
+# dans l'image par megarde.
+[ ! -e /usr/lib/s/android/libhoudini.zip ] \
+    || { echo "ECHEC : libhoudini.zip est de retour dans l'image — il devait se telecharger au geste (21-android-arm.sh)." >&2; exit 1; }
 grep -q 's_android_traduction_arm_installer' /usr/lib/s/partage-android.sh \
     || { echo "ECHEC : la fonction de traduction ARM a disparu de partage-android.sh." >&2; exit 1; }
-grep -q '/usr/lib/s/android/libhoudini.zip' /usr/lib/s/partage-android.sh \
-    || { echo "ECHEC : le geste ne sait plus lire l'archive pre-cuite dans l'image." >&2; exit 1; }
+grep -qF 'f8cf5db10e5fdb9b77e98e515a9b08c9' /usr/lib/s/partage-android.sh \
+    || { echo "ECHEC : partage-android.sh ne porte plus le condensat de libhoudini attendu." >&2; exit 1; }
+grep -qF 'f8cf5db10e5fdb9b77e98e515a9b08c9' /ctx/build_files/21-android-arm.sh \
+    || { echo "ECHEC : 21-android-arm.sh et partage-android.sh ne verifient plus le meme condensat." >&2; exit 1; }
+grep -q 'S_HOUDINI_URL' /usr/lib/s/partage-android.sh \
+    || { echo "ECHEC : le geste ne sait plus telecharger libhoudini." >&2; exit 1; }
 grep -q -- '--traduction-arm' /usr/bin/s-android \
     || { echo "ECHEC : s-android ne sait plus reconnaitre --traduction-arm." >&2; exit 1; }
-echo "  traduction ARM : archive dans l'image, installation en geste (s-android --traduction-arm)"
+echo "  traduction ARM : telechargee au geste (s-android --traduction-arm), source verifiee a la construction"
+
+# --- LES OPTIONS DE S : CE QUI SE POSE A LA DEMANDE (2026-12-06) ------------
+# Proton, la traduction ARM et LibreOffice sont sortis de l'image pour raccourcir
+# l'installation. s-options les propose UNE fois a la premiere session et reste
+# au menu. Sans lui, LibreOffice — le seul qui n'a pas de declencheur — aurait
+# simplement disparu de S sans que rien ne le dise.
+test -x /usr/bin/s-options \
+    || { echo "ECHEC : s-options absent ou non executable — LibreOffice ne se poserait jamais." >&2; exit 1; }
+grep -qF 'org.libreoffice.LibreOffice' /usr/bin/s-options \
+    || { echo "ECHEC : s-options ne sait plus poser LibreOffice." >&2; exit 1; }
+grep -q 's-windows --preparer' /usr/bin/s-options \
+    || { echo "ECHEC : s-options ne sait plus poser Proton." >&2; exit 1; }
+grep -q -- '--traduction-arm' /usr/bin/s-options \
+    || { echo "ECHEC : s-options ne sait plus poser la traduction ARM." >&2; exit 1; }
+grep -q 'Type=simple' /usr/lib/systemd/user/s-options.service \
+    || { echo "ECHEC : s-options.service n'est plus Type=simple — une boite qui attend un humain bloquerait la session." >&2; exit 1; }
+test -s /usr/share/applications/s-options.desktop \
+    || { echo "ECHEC : le lanceur « Options de S » est absent." >&2; exit 1; }
+systemctl --global enable s-options.service
+test -L /etc/systemd/user/s-session.target.wants/s-options.service \
+    || { echo "ECHEC : s-options.service n'est pas tire par s-session.target." >&2; exit 1; }
+[ ! -e /usr/lib64/libreoffice ] \
+    || { echo "ECHEC : LibreOffice est de retour dans l'image — il devait venir de s-options (Flatpak)." >&2; exit 1; }
+echo "  s-options      : Proton, traduction ARM et LibreOffice a la demande, propose une fois a la premiere session"
 
 # --- L'ACCUEIL DE PREMIERE SESSION — COMPTES, PILOTES -----------------------
 # Demande du 2026-08-30 : incorporer a l'installateur une creation de compte

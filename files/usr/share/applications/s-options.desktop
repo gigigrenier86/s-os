@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Options de S
+GenericName=Programmes à ajouter : Windows, Android ARM, LibreOffice
+Comment=Ce qui n'est pas dans l'image pour que l'installation soit plus courte, et qui se télécharge à la demande
+Exec=/usr/bin/s-options
+TryExec=/usr/bin/s-options
+Icon=folder-download
+Terminal=false
+Categories=System;
+Keywords=options;télécharger;libreoffice;proton;windows;arm;android;installer;
