@@ -1,0 +1,7 @@
+# Presets de S. Un nom plus petit l'emporte : 10 passe avant le
+# 81-atomic-desktop.preset de la base, qui active mandb au demarrage. Lu par
+# « systemctl preset-all » au premier demarrage d'une installation neuve ;
+# 39-materiel.sh pose les memes choix dans l'image.
+disable fedora-atomic-desktop-mandb-update.service
+enable s-mandb-differe.timer
+enable s-filet-memoire.service

@@ -137,8 +137,21 @@ echo "affichage d'Android : surveille, redemarre s'il reste orphelin."
 # Meme raisonnement que s-android-presse-papiers.service : activee pour
 # chaque compte des la construction, sans effet tant qu'aucune session
 # graphique (graphical-session.target) n'existe.
-systemctl --global enable s-android-applications.service s-android-demarrer.service
-echo "Android : demarrage automatique et icones par application actives pour chaque compte."
+#
+# ANDROID A LA DEMANDE depuis le 2026-12-12 (choix de l'utilisateur) :
+# s-android-demarrer.service n'est plus active. Mesure ce jour-la sur l'ASUS
+# Vivo AIO a 8 Go : Android tenait 1,3 Go de memoire plus 1,0 Go deja
+# compresse, et relisait ~1,4 Mo/s sur le disque au repos. Le premier clic
+# sur une icone Android le demarre (s-android-lancer, plateforme_prete), au
+# prix d'une quinzaine de secondes. L'unite reste dans l'image : pour revenir
+# au demarrage automatique, « systemctl --user enable s-android-demarrer ».
+systemctl --global enable s-android-applications.service
+systemctl --global disable s-android-demarrer.service 2>/dev/null || true
+test ! -e /etc/systemd/user/graphical-session.target.wants/s-android-demarrer.service \
+    || { echo "ECHEC : Android demarre encore avec la session." >&2; exit 1; }
+grep -qF 'ap.service_commander("start")' /usr/bin/s-android-lancer \
+    || { echo "ECHEC : s-android-lancer ne demarre plus Android au premier clic — sans demarrage automatique, plus rien ne s'ouvrirait." >&2; exit 1; }
+echo "Android : icones par application actives pour chaque compte ; Android demarre au premier clic."
 
 # --------------------------------------------------------------------------
 # LES NOTIFICATIONS ANDROID → BULLE S — 2026-09-01

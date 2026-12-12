@@ -8,6 +8,159 @@ Interface en français.
 
 ---
 
+## 2026-12-12 (nuit) — S rame sur l'ASUS : le disque système et la mémoire, et ce qui est posé
+
+*Demandes : « vérifie d'abord comment optimiser S pour cette machine, car c'est lent », puis « je veux que cet ordi run mieux, avec la moitié de RAM de la M720q car je ne l'aurai plus, c'est-tu possible d'utiliser la Seagate 5 To ou du moins une partie comme RAM ? », puis « oui go pour tout ». Heures en UTC.*
+
+**La machine n'est plus la M720q** (rappelé par l'utilisateur ; la section « La machine » porte désormais un avertissement). Relevé : ASUS Vivo AIO 27 V272UA, i7-8550U (4 cœurs, 8 fils, 4 GHz), **7,6 Gio** de mémoire en **deux barrettes SK Hynix de 4 Go DDR4-2400, les deux emplacements pris**, maximum annoncé 32 Go (lu sans root dans les propriétés udev de `/sys/devices/virtual/dmi/id`, `MEMORY_DEVICE_*`). Les barrettes de la M720q ne viendront pas : l'utilisateur ne l'aura plus.
+
+**Ce qui ralentit, mesuré avant de toucher à rien :**
+- **Le disque système**, la Seagate ST1000LM035 (5400 tr/min, SMR) : 10 % du temps bloqué sur le disque au calme, 18 à 29 % en moyenne sur 5 minutes (PSI `io full`).
+- **Sa lecture anticipée était de 8192 Ko**, contre 128 pour les deux autres disques. Chaque défaut de page `mmap` relit ce volume autour de la page. Mesuré sans root, avec `madvise(MADV_RANDOM)` comme témoin : **~70 ms par défaut, contre 8,5 ms** sans lecture autour. **Source non trouvée** : ni tuned (`balanced` n'a pas de `readahead`), ni une règle udev, ni le script root de la session précédente (il ne touchait que `sdc`, relu), ni `io_opt` (0).
+- **La mémoire** : zram (moitié de la RAM, 3,8 Go) plein à 76 %, 3,2 Go de données dans 0,8 Go (**4 pour 1**). Par cgroup, sans double compte : VS Code 3,2 Go + 1,2 Go compressé (deux sessions Claude Code, Pylance, Copilot, deux `agy` d'Antigravity), Android 1,3 Go + 1,0 Go compressé. Il ne restait que 2,7 Go de cache de fichiers. Au repos, Android a relu 43 Mo en 30 s.
+- **Le démarrage** : 2 min 30 s, dont **50 s d'attente au menu GRUB** (voulu, rien par défaut). L'écran de connexion n'arrive qu'à 55 s d'espace utilisateur : il attend `bazzite-hardware-setup`, qui attend **tuned, 20 s**. Et `fedora-atomic-desktop-mandb-update` tournait **à chaque démarrage, 53 s**, en concurrence avec tout le reste — `DefaultDependencies=no` (2026-08-23) l'avait sorti du chemin critique, pas du disque.
+- **Pas le processeur** : 41 °C, 800 MHz au repos.
+
+**« La Seagate 5 To comme RAM » : non**, et c'est la réponse donnée. Un disque ne sert que d'espace d'échange : ~10 ms par page au hasard sur ce disque (mesuré le 2026-12-12 au soir) contre une fraction de microseconde en mémoire. Et un disque USB qu'on débranche pendant qu'il porte de la mémoire fait planter les programmes. La mémoire « en plus » qui marche, c'est zram, déjà là.
+
+**La mesure de la lecture anticipée** (root, une fois, `mesure-ra.py` du scratchpad) : démarrage à froid de `vivaldi --version`, `code --version` et d'un `import PySide6.QtQuick`, `drop_caches` avant chaque essai, deux essais par valeur, ordre inversé au second.
+
+| `read_ahead_kb` | Vivaldi | VS Code | PySide | total | défaut de page |
+|---|---|---|---|---|---|
+| 8192 (avant) | 9,7 s | 9,0 s | 6,9 s | 25,6 s | 88 ms |
+| 1024 | 5,3 s | 9,2 s | 6,7 s | 21,2 s | 17 ms |
+| **512 (retenu)** | 6,0 s | 8,0 s | 7,8 s | 21,7 s | 12 ms |
+| 128 | 6,8 s | 9,5 s | 9,3 s | 25,6 s | 9 ms |
+
+Règle de choix posée **avant** la mesure : la plus petite valeur à 3 % du meilleur total, à débit séquentiel gardé. **128 est aussi lent que 8192** : trop petite, la lecture autour d'un défaut ne ramène plus les pages voisines d'une bibliothèque. Les essais sont **bruités** : vider le cache fait relire tout le bureau en même temps (VS Code de 7,2 à 11,1 s d'un essai à l'autre). Seuls Vivaldi à 8192 et les défauts de page sont nets.
+*Faute dans la mesure :* le débit séquentiel de 128 (315 Mo/s) est **faux** — le décalage `skip=2100` dépassait presque la fin du fichier de 2,3 Go, donc `dd` a lu ~250 Mo et le calcul en supposait 600. Sans effet sur le choix (128 n'est pas retenu) ; les trois autres valeurs lisaient bien 600 Mo, ~100 Mo/s.
+
+**Ce qui est posé, sur la machine (19:33 → 19:37) et dans le dépôt :**
+
+| Quoi | Dans l'image | Pont sur la machine, à retirer après la mise à jour |
+|---|---|---|
+| Lecture anticipée 512 Ko, disques à plateaux ATA | `/usr/lib/udev/rules.d/60-s-lecture-anticipee.rules` | `/etc/udev/rules.d/60-s-lecture-anticipee.rules` (même contenu) — **vérifiée : remise à 8192 à la main, la règle la ramène à 512** |
+| swappiness 180, page-cluster 0, watermarks (réglages zram de Pop!_OS/ArchWiki ; Bazzite pose déjà 180 dans `throughput-performance-bazzite`) | `/etc/sysctl.d/90-s-memoire.conf`, **dans /etc exprès** : tuned ne relit que `/etc/sysctl.d` et `/run/sysctl.d` après un profil (`SYSCTL_CONFIG_DIRS`), et le mode Jeu pose `accelerator-performance`, qui met swappiness à 10 | le même fichier, actif (`sysctl -p`) ; rien à retirer |
+| zram = taille de la RAM (`min(ram, 8192)`, la valeur de la base, que S divisait par deux) | `39-materiel.sh` | `/etc/systemd/zram-generator.conf.d/90-s-zram.conf` — **pas encore effectif : au prochain démarrage** |
+| Filet : fichier d'échange de 8 Gio sur le disque système, priorité 10 (zram : 100) | `s-filet-memoire` + `.service` | `/usr/local/libexec/s-filet-memoire` + `s-filet-memoire-pont.service` — **créé et actif, 0 o utilisé** ; étiqueté `swapfile_t` à chaque démarrage (`/var` donne `var_t`) |
+| mandb hors du démarrage : un quart d'heure après, priorité disque et processeur `idle` | complément `10-s-limite.conf`, `s-mandb-differe.timer`, preset `10-s.preset` | le complément et le minuteur dans `/etc/systemd/system/`, l'activation de mandb retirée |
+| Android à la demande : plus démarré avec la session ; le premier clic sur une icône le démarre (`plateforme_prete` de `s-android-lancer`, déjà écrit) | `47-android-selinux.sh` n'active plus `s-android-demarrer.service` (l'unité reste) | activation globale retirée |
+
+**Non prouvé :**
+- **Le gain ressenti n'est pas mesuré.** Le PSI juste après la mesure (10 % à 10 s) est faussé par les vidages de cache. À relever demain : PSI `io` et `memory` au repos, puis `systemd-analyze` et `critical-chain plasmalogin.service` après un redémarrage (zram, mandb et Android ne jouent qu'au démarrage).
+- **La règle udev au démarrage** : la source inconnue des 8192 pourrait repasser après elle. Relever `cat /sys/block/sda/queue/read_ahead_kb` après le prochain démarrage.
+- **Android à la demande n'a pas été cliqué.** Le chemin existe dans le code ; la quinzaine de secondes du premier lancement est estimée, pas mesurée. Android tourne encore dans cette session.
+- **Rien n'est construit.** Commité, pas poussé. Les ponts de `/etc` portent le même contenu que l'image ; après la mise à jour, ceux qui masquent un fichier de `/usr/lib` (règle udev, zram, complément et minuteur de mandb) sont à retirer pour que l'image reprenne la main, et `s-filet-memoire-pont.service` avec `/usr/local/libexec/s-filet-memoire`.
+- **Le plus gros levier reste matériel** : un SSD SATA de 2,5 pouces à la place de la Seagate 1 To (une lecture au hasard passerait de ~8 ms à ~0,1 ms), ou des barrettes plus grosses. Le Kingston, seul disque rapide, reste à Windows (consigne de l'utilisateur).
+
+## 2026-12-12 (soir) — La Seagate USB 5 To est effacée : exFAT, et sa lenteur venait d'une lecture anticipée de 64 Mo
+
+*Demande : « formatte maintenant la seagate 5 To pour être utilisable autant sur windows que linux, et vérifie/corrige pourquoi elle est si lente ». Heures en UTC.*
+
+**Il n'y a plus de copie de repli de S sur disque USB.** Avant l'effacement, comparaison faite (lecture seule) : le dossier `S/` de l'USB était au même commit `e3f62bb` et son `CLAUDE.md` plus ancien (03:28) que celui du disque interne ; `.local/share/S`, `Documents`, `Projets`, `Vidéos` identiques. Seul fichier propre à l'USB : `Téléchargements/Windows11_Client_x64_fr-ca_26300_9457.iso` (8,2 Go), que l'utilisateur a choisi de **ne pas** garder. La mise à jour `44.20261210.e3f62bb` en file sur l'USB est partie avec lui — elle reste sur `ghcr.io`.
+
+**La lenteur — prouvé, mesuré sur ce matériel.** Le lien n'y était pour rien : port 2-1 en USB 3 (5 Gb/s), pilote `uas`, aucune erreur d'E/S au journal, 135 Mo/s en lecture directe. Le pont USB (`0bc2:2077`) annonce `Optimal transfer size 33553920 bytes` ; le noyau en tire `read_ahead_kb=65532`, et **chaque défaut de page `mmap` relit alors 64 Mo** autour de la page (lecture « autour » de `do_sync_mmap_readahead`). Exécutables, DLL et jeux sont chargés par `mmap` — c'est donc S lui-même qui ramait quand il tournait de ce disque. Sur 30 défauts aléatoires dans une ISO de 8 Go, cache vidé :
+
+| `read_ahead_kb` | défaut de page (médiane) | séquentiel tamponné |
+|---|---|---|
+| 65532 (noyau) | 459 ms | 130 Mo/s |
+| 4096 | 42 ms | 138 Mo/s |
+| 128 | 10–11 ms (positions neuves) | 141 Mo/s |
+
+Les mesures à 1024/512/128 du premier passage (19/10/1 ms) sont **flattées** : mêmes positions d'un essai à l'autre, servies par le cache du disque. Seuls 64 Mo et 4 Mo, puis 128 Ko refait sur d'autres positions, sont propres.
+
+**Correctif :** `/etc/udev/rules.d/60-seagate-game-drive-readahead.rules` (posé par `pkexec`, l'utilisateur devant l'écran) fixe `read_ahead_kb=128` sur `ID_USB_VENDOR_ID=0bc2` + `ID_USB_MODEL_ID=2077`. Vérifié : remis à 65532 à la main, la règle le ramène à 128 sur un `change` ; il tient aussi après le reformatage. **Hors de l'image** — dans `/etc`, donc conservé par les mises à jour `bootc`, mais pas versionné.
+
+**Format :** GPT, une partition « Seagate » de type données de base Microsoft, début à 1 Mio, **exFAT** (étiquette `Seagate`), créée sans mot de passe par udisks (`Block.Format` + `CreatePartitionAndFormat`) — un disque USB n'est pas un « disque système » pour polkit. Monté par le pilote noyau `exfat`, pas `fuseblk` : le NTFS de l'USB passait par `ntfs-3g` en FUSE. Mesuré sur 4 Go : 143 Mo/s en écriture directe, 143 Mo/s en lecture, 10 ms par défaut de page.
+
+**Non prouvé / ouvert :**
+- **SMART illisible** à travers ce pont : `smartctl -d sat` → `unsupported field in scsi command`. L'état de santé du disque n'est pas connu ; rien au journal n'indique un défaut.
+- Le disque (5 To, 2,5 pouces) est très probablement à **enregistrement SMR** : des écritures longues et dispersées finiront par ralentir une fois son cache plein. Non mesuré au-delà de 4 Go.
+- exFAT n'a **pas de journal** : éjecter avant de débrancher. Il ne porte ni liens symboliques ni droits Unix — il ne conviendra pas à une bibliothèque Steam Linux avec Proton.
+- **Entrée firmware orpheline** `Boot000A « Fedora »` (PARTUUID `58e33254…`, l'ESP de l'USB effacée), deuxième dans `BootOrder`. Sans effet tant que le firmware la saute ; la retirer demande root (`efibootmgr -b 000A -B`).
+- **Deux ports USB 3 échouent en boucle** depuis le démarrage, sans lien avec la Seagate : `usb2-port2` et `2-3-port4` (hub Genesys `05e3:0626`) — `config error` / `Cannot enable. Maybe the USB cable is bad?`, 657 fois depuis 08:32, toujours en cours à 18:58. Ce qui y est branché n'est pas identifié.
+
+## 2026-12-12 — S copié sur la Seagate 1 To interne : il démarre dessus, et c'est lui qui tourne
+
+*Demande : « on ne touche plus à la kingston. formatte la seagate 1 To pour y installer ce S, copie conforme pour pouvoir booter dessus directement de l'ordinateur. donne lui 500 Go et le reste utilisable par windows et Linux ». Heures en UTC. Elle venait après « non, on est sur S qui est sur la 1 To » : S roulait en réalité sur le disque USB (relevé de nouveau, `/sysroot` et `/boot` sur `sdc`, `BootCurrent` = l'ESP de `sdc`).*
+
+**Mise à jour de 06:20 — il a démarré.** L'utilisateur a redémarré sur le disque interne vers 04:04, pendant que ma dernière passe de synchronisation était déjà finie : ce qui a arrêté mes tâches de fond, c'est ce redémarrage, pas une panne. Le texte qui suit a été écrit **avant** ce démarrage ; les bullets « Non prouvé » en bas sont corrigés, le reste est laissé tel quel.
+
+**Ce qui est sur le disque (relu en lecture seule le 12 déc. 03:27).** Seagate ST1000LM035 (série WL1S7X0A) :
+
+| Partition | Taille | Contenu |
+|---|---|---|
+| sda1 | 1 Mio | BIOS-boot |
+| sda2 | 512 Mio | ESP `EFI-S` (PARTUUID `ce65a72f…`) |
+| sda3 | 2 Gio | ext4 `S-boot` |
+| sda4 | 500 Gio | ext4 `S-racine`, 8,2 M d'inodes (`-i 65536`), 31 Go utilisés |
+| sda5 | 429 Gio | NTFS `DONNEES`, vide, pour Windows et Linux |
+
+- `e2fsck -fn` propre sur sda3 et sda4, `fsck.vfat` et `ntfsfix -n` propres. Les UUID du démarrage (`root=`, `boot=`) sont ceux des partitions réelles.
+- **Image : celle qui tournait**, `44.20261206.652191b` (digest `1f41c174…`, tirée par digest, signature vérifiée), origine `ostree-image-signed:docker://ghcr.io/gigigrenier86/s-os:latest`.
+- Copiés : le compte `RyuRex` (1000:1000), les deux réseaux Wi-Fi, nom de machine, langue, clavier de la console, `/boot/grub2/custom.cfg` (menu S / Windows 11, rien par défaut), `s-ordre-demarrage` (avec le PARTUUID de la **nouvelle** ESP), `/var/lib/{waydroid,tailscale,bluetooth,AccountsService,flatpak}`.
+- **Dossier personnel : 95 Go, sans** (accord explicite) les jeux Steam (`steamapps/common`, 27 Go, et les `appmanifest_*.acf`), `GE-Proton11-14/15/16` (S veut la 11-17 et la déplie seul) et l'ISO de Windows 11 de `Téléchargements`. Comparaison à blanc contre l'original : 105 fichiers (72 Mo) diffèrent, tous écrits depuis la copie.
+- Entrée firmware `Boot0000 S (disque interne)` posée **en tête** (`\EFI\fedora\shim.efi`), devant `Boot000A Fedora` (le disque USB).
+- **Kingston : `sfdisk -d` identique avant et après.** Elle n'a pas été ouverte en écriture.
+- Scripts et journaux : `~/sauvegarde-disques-2026-12-11/scripts-installation-windows/copie-interne*.sh`, `…/journaux-copie-interne/`.
+
+**Ce que ce disque a de particulier (mesuré).** SMR de portable, 5400 tr/min, 43 563 h, SMART « PASSED », 0 secteur réalloué. Écriture séquentielle directe : 105-121 Mo/s, 12 Gio de suite sans baisse. `cp -a` de 20 000 petits fichiers : 32-55 Mo/s, avec ou sans journal ; `cp -a /usr` (14 Go) : 25-70 Mo/s ; `rsync` du dossier personnel : 40-87 Mo/s. **Mais l'import de l'image par `bootc`** (288 couches, un `ostree commit` par couche) : 1 à 17 Mo/s, disque occupé à 70-96 %, ~140 écritures/s de ~140 Ko. Puis une phase où `df` monte de 18 à 35 Go à ~60 fichiers/s (chaque fichier réécrit avec son étiquette SELinux), et un élagage ramène à 19 Go. Installation de S seule : 00:42 → 02:49. Le tout, de « formatte » à « terminé » : près de 5 heures.
+
+**Fautes et fausses pistes.**
+- J'ai d'abord cru à un effondrement du disque (SMR), puis à une tempête de `flush`. **Les deux étaient faux ou non prouvés** : `flush` à 0/s avec `barrier=0` et c'était toujours lent ; le disque refaisait 120 Mo/s dès l'arrêt. Ce qui est lent, c'est le schéma d'écriture d'ostree sur ce disque. **Je ne sais pas lequel de mes trois changements** (`barrier=0` pendant l'installation, `-i 65536`, repos du disque) a aidé : la dernière passe est aussi tombée à 2-3 Mo/s au milieu, puis a fini.
+- L'utilisateur : « c'est la Seagate 5 To qui est lente ». Mesuré pendant l'installation : le disque USB à 1-4 % d'activité, l'interne à 70-96 %. Ce n'était pas lui.
+- `bootc install to-filesystem --source-imgref containers-storage:…` **échoue ici**, par nom comme par identifiant (`does not resolve to an image ID`, avec `imagestore=/usr/lib/containers/storage` dans la référence), alors que la copie du 6 déc. passait (image tirée par étiquette). Contourné par `--source-imgref docker://<digest>` : 8 Go retéléchargés.
+- Mon banc d'écriture brute (`dd` sur la partition « temporaire ») a **détruit le stockage podman** qui s'y trouvait : retéléchargement. Ne jamais viser en brut une partition qui porte autre chose.
+- `rm -f` d'un fichier root dans `/var/tmp` (dossier collant), lancé en utilisateur, a fait échouer la commande **avant** `pkexec` : lire le code de sortie avant de croire qu'un script a tourné.
+- Pour changer les exclusions pendant que `bootc` tournait, j'ai tué le **script** (SIGKILL sur son bash), pas le conteneur : `bootc` a continué seul, et un second script (`copie-interne-suite.sh`) a attendu sa fin puis repris aux étapes 6-15. Ça a marché.
+- Piège de bash : `[ a ] && [ b ]` sous `set -e` ne sort pas si `a` échoue ; `( cmd ) &` n'a pas de sous-shell, `$!` est le PID de `cmd` (mon `pkill -P` ne tuait rien, la copie de test est allée au bout).
+
+**Le premier démarrage depuis ce disque (mesuré, journal `-b -1` et `-b 0`).**
+- **Prouvé :** `BootCurrent` = `Boot0000 S (disque interne)` ; `root=UUID=a78a9dc1…` ; `/boot` sur `sda3`, `/sysroot` sur `sda4`. Session ouverte (`kwin_wayland`, `s-constellation`, `s-chrome`), Wi-Fi « gigi » connecté, `s-android.service`, `s-windows.service` (session), `tailscaled` et `bluetooth` actifs, **aucune unité en échec** (système et session), `greenboot-healthcheck` passé (04:14:06).
+- **Première session : 04:04:27 → 04:10:43.** `bazzite-hardware-setup` a écrit « Adding needed kargs for bluetooth » à 04:07:26, puis la machine a redémarré **seule**, comme prévu. L'argument `bluetooth.disable_ertm=1` est maintenant dans la ligne de commande du noyau. Conséquence visible : `ostree admin status` montre **deux déploiements du même commit** (`…1` booté, `…0` en repli), parce que changer un karg en crée un nouveau.
+- **Seconde session (celle de maintenant) : 04:12:01.** `systemd-analyze` : 2 min 39,6 s en tout — micrologiciel 7,0 s, chargeur 25,5 s, noyau 1,3 s, **initrd 46,6 s**, espace utilisateur 1 min 19,2 s. Dans l'initrd : `S-racine: recovering journal` puis fsck 19 s (04:12:26 → 04:12:45, « clean, 795330/8192000 files »), `dracut-initqueue` 23 s. En espace utilisateur : `input-remapper` 37 s, `mandb` 33 s, `greenboot-healthcheck` 30 s, `s-corriger-machine` 19,6 s.
+- **Le journal à rejouer à chaque démarrage est cohérent avec un défaut déjà connu** (2026-08-21 : `plymouthd` retient `/sysroot`, l'arrêt ne démonte pas la racine proprement). Je ne l'ai **pas** rejoué ni comparé : ce n'est que ce que ce journal dit, une seule fois.
+- `s-ordre-demarrage.service` a tourné à 04:13:21 (`Finished`). `s-corriger-machine` a de nouveau ajouté `RyuRex` à `video` et `input` (hypothèse, non vérifiée : le déploiement `…1` a été créé avant que la première session ne l'écrive dans `/etc/group`).
+
+**La dernière synchronisation est allée au bout** (journal relu sur le disque USB, monté en lecture seule) : fin à 03:31:22, 135 fichiers transférés (80 Mo), aucun montage resté ouvert, et `S/CLAUDE.md` et les deux notes de mémoire sont identiques des deux côtés. Comparaison à blanc ensuite, **faite depuis le disque USB** (monté par `udisksctl`, sans élévation, puis démonté) : environ 17 500 fichiers y sont plus récents ou absents côté interne, et **aucun n'est dans un dossier de l'utilisateur** (`Documents`, `Bureau`, `Téléchargements`, `Images`…). C'est : le runtime Steam d'umu (`.local/share/umu/steamrt4`, ~16 000 fichiers, dont le dossier porte une date de 05:11 côté interne), des fichiers système du préfixe Windows (1 359, que l'interne est déjà en train d'utiliser — ne pas les mélanger), 41 fichiers d'Android qui tournait, des journaux de VS Code, des sauvegardes automatiques de `.claude.json` et quelques caches. 619 dossiers d'Android et de podman n'ont pas pu être lus sans root (cette comparaison-ci) : la passe en root du 03:29 les avait copiés, mais je ne les ai pas revérifiés.
+
+**Non prouvé.**
+- **Le menu GRUB (« S » / « Windows 11 », rien par défaut) n'a pas été vu par moi.** Le chargeur a pris 25,5 s, ce qui est compatible avec une attente au menu, sans le prouver. `custom.cfg` est bien sur `/boot/grub2/`, et son entrée vise l'ESP du Kingston par `fs-uuid F099-B42E`.
+- **Windows 11 n'a toujours jamais démarré sur le vrai matériel**, ni par ce menu ni par le menu du micrologiciel.
+- Le chemin de repli `\EFI\BOOT\BOOTX64.EFI` de l'ESP n'a pas servi (seule l'entrée `Boot0000` a servi).
+- **Les 2 min 39 s ne sont pas comparées** au démarrage du disque USB, ni à un troisième démarrage du disque interne : la part de l'initrd (46,6 s) et du fsck est mesurée une seule fois. L'état SMART du disque n'a pas été relu depuis (il demande root).
+- **Deux copies de S** existent, et leurs dossiers personnels divergent depuis le 12 déc. 03:31. L'ancienne (disque USB, toujours branchée) garde la mise à jour `44.20261210.e3f62bb` (Proton, libhoudini et LibreOffice sortis de l'image) **en file** ; le disque interne tourne sur `44.20261206.652191b` et n'a **pas** cette mise à jour : `bootc upgrade` n'y a pas été essayé, et l'import initial a montré ce que ce disque fait des écritures d'ostree.
+
+---
+
+## 2026-12-11 — Windows 11 sur le Kingston, installé depuis S, et un menu qui attend le choix
+
+*Demande : « j'ai S sur la seagate de 1 To, pas l'usb là. je veux installer windows 11 qui est sur ma clef ventoy sur ma kingston, mais le disque est mal partitionné/fragmenté. réunis tout le Kingston dans une même partition et procède à l'installation […] je veux choisir ce que je boot au démarrage, soit S, soit Windows, rien par défaut ». Heures en UTC.*
+
+**La machine (relevée).** ASUS Vivo AIO V272UA, i7-8550U, 8 Go, UEFI, Secure Boot coupé.
+
+| Disque | Contenu |
+|---|---|
+| Seagate USB 5 To | **S roule dessus** (la copie du 6 déc. a réussi) — pas sur le 1 To, contrairement à ce que l'utilisateur croyait |
+| SSD Kingston 256 Go | Windows 11 (depuis ce jour) |
+| Seagate 1 To interne | une installation de Windows interrompue (11 déc. 00:44-00:55, `$Windows.~BT`, partition EFI vide), **non touchée** |
+
+**Avant d'effacer.** Le Kingston portait un Windows du 6 déc. cassé (EFI non formatée, NTFS refusé par `ntfs3` sur `$BadClus`, lisible par `ntfs-3g` ; SMART « PASSED »). Les 455 Mo de téléchargements du compte `gigig` et les tables des quatre disques sont dans `~/sauvegarde-disques-2026-12-11/`.
+
+**La méthode : installer depuis S, dans une VM qui ne voit que le Kingston.** Pas de redémarrage, aucun autre disque atteignable, aucune entrée UEFI modifiée.
+- QEMU dans un conteneur `podman` root, disque passé par `--device`, AHCI, sans réseau, 2 Go de RAM.
+- Un second CD porte `autounattend.xml` : son `RunSynchronous` lance un `.cmd` → `diskpart` (EFI 260 Mo, MSR 16 Mo, Windows = le reste), `dism /Apply-Image`, `bcdboot /f UEFI`, `wpeutil shutdown`. La configuration matérielle se fait donc au premier démarrage réel.
+- Répété d'abord sur un faux disque, sans root. L'installation réelle : 6 minutes. Édition Famille, lue dans la ruche de l'ancien Windows.
+- Réglages posés hors ligne : `RealTimeIsUniversal=1`, `HiberbootEnabled=0`, `PreventDeviceEncryption=1` (sinon BitLocker réclamerait sa clé à chaque démarrage par GRUB).
+
+**Le menu.** `/boot/grub2/custom.cfg` : `timeout=-1` et une entrée « Windows 11 » qui chaîne `bootmgfw.efi` sur l'EFI du Kingston. `s-ordre-demarrage.service` (dans `/etc`) remet l'entrée de S en tête du firmware à chaque démarrage de S, au cas où Windows la déplace. Les deux sont propres à cette machine, hors de l'image.
+
+Scripts gardés : `~/sauvegarde-disques-2026-12-11/scripts-installation-windows/`.
+
+**Non prouvé :** le menu n'a jamais été affiché et Windows n'a jamais démarré sur le vrai matériel. Que `custom.cfg` soit chargé est lu dans le modèle de bootupd, pas dans le `grub.cfg` installé (lisible par root seul). L'horloge de S est réglée sur UTC (non corrigée).
+
+---
+
 ## 2026-12-06 — le compte manquait à l'installation, et trois pièces sortent de l'image
 
 *Demandes : « l'installation est un succès mais je ne peux pas me connecter faute de nom d'utilisateur et mot de passe », puis « l'installation est vraiment longue, quelles options pour qu'elle soit rapide sans manquer de rien ? », puis « construis les déplacements ».*
@@ -14001,6 +14154,13 @@ OS qui démarre.
 ---
 
 ## La machine — relevé du 2026-08-19, et retrouvée le 2026-08-23
+
+> **DÉPASSÉ depuis décembre 2026 : S ne tourne plus sur la M720q.** La machine
+> est un **ASUS Vivo AIO 27 V272UA** — relevé le 2026-12-12 : `sys_vendor`
+> ASUSTeK, i7-8550U, 7,6 Gio de RAM, Intel UHD 620 (`i915`), micrologiciel 306
+> du 2020-05-04 ; disques décrits dans les sections du 2026-12-11 et du
+> 2026-12-12. Tout ce qui suit dans cette section — M720q, i5-8400T, UHD 630,
+> NVMe WD SN730 — décrit l'ancienne machine.
 
 > **L'avertissement du 2026-08-22 ci-dessous était une erreur, corrigée le
 > 2026-08-23.** Il affirmait que la machine qui fait tourner S était un

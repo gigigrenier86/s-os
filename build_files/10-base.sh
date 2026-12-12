@@ -78,6 +78,14 @@ CONF
 # service tourne toujours (WantedBy le garde tire), mais en parallele du reste
 # du demarrage plutot qu'avant lui. TimeoutStartSec reste, en filet, au cas ou
 # le disque USB le ferait vraiment deraper.
+#
+# ET IL NE TOURNE PLUS DU TOUT AU DEMARRAGE depuis le 2026-12-12. Mesure sur
+# l'ASUS Vivo AIO, dont le disque systeme est a plateaux : 53 s de lectures a
+# chaque demarrage, en concurrence avec tout le reste — sur ce disque, c'est
+# la concurrence qui coute. 39-materiel.sh retire son activation et pose
+# s-mandb-differe.timer, qui le lance un quart d'heure apres le demarrage ;
+# les deux lignes « idle » ci-dessous le font passer apres toute autre
+# lecture (le planificateur BFQ de ce disque honore la classe idle).
 install -d /usr/lib/systemd/system/fedora-atomic-desktop-mandb-update.service.d
 cat > /usr/lib/systemd/system/fedora-atomic-desktop-mandb-update.service.d/10-s-limite.conf <<'CONF'
 [Unit]
@@ -85,6 +93,8 @@ DefaultDependencies=no
 
 [Service]
 TimeoutStartSec=600
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
 CONF
 
 # Le reste de l'identite — nom affiche, theme, ecran d'amorcage — attend le

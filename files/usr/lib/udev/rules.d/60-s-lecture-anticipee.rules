@@ -1,0 +1,22 @@
+# S — la lecture anticipee des disques a plateaux internes.
+#
+# Mesure du 2026-12-12 sur l'ASUS Vivo AIO, dont S vit sur un disque de
+# portable de 5400 tr/min (Seagate ST1000LM035) : le noyau y posait
+# read_ahead_kb=8192 — d'ou, cause non trouvee (ni tuned, ni une regle udev,
+# ni un script de S) — contre 128 pour les autres disques. Or chaque defaut de
+# page « mmap » relit read_ahead_kb AUTOUR de la page (do_sync_mmap_readahead),
+# et programmes, bibliotheques et jeux se chargent par mmap. Mesure : ~70 ms
+# par defaut a 8 Mo, ~8,5 ms sans lecture autour.
+#
+# 512 est la valeur retenue par la mesure (CLAUDE.md, 2026-12-12) : demarrage
+# a froid de Vivaldi, VS Code et PySide, cache vide avant chaque essai, deux
+# essais par valeur — total 25,6 s a 8192, 21,2 a 1024, 21,7 a 512, 25,6 a
+# 128 ; un defaut de page coute 88 ms a 8192 et 12 ms a 512 ; le debit
+# sequentiel ne bouge pas (~100 Mo/s). Trop petite, la lecture autour du
+# defaut ne ramene plus les pages voisines d'une bibliotheque : 128 rend des
+# demarrages aussi lents que 8192.
+#
+# Le disque USB Seagate 5 To a sa propre regle, posee hors image
+# (/etc/udev/rules.d/60-seagate-game-drive-readahead.rules) : ID_BUS y vaut
+# « usb », celle-ci ne le touche pas.
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_BUS}=="ata", ATTR{queue/rotational}=="1", ATTR{queue/read_ahead_kb}="512"

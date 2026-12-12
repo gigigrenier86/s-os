@@ -1,0 +1,52 @@
+#!/bin/bash
+# s-filet-memoire — un fichier d'echange de SECOURS sur le disque systeme.
+#
+# Ce n'est pas de la memoire en plus : c'est le filet sous zram. zram (priorite
+# 100) prend tout tant qu'il a de la place ; ce fichier (priorite 10) ne sert
+# que quand zram est plein. Il est lent quand il sert — un disque a plateaux
+# met ~8 ms par lecture au hasard, mesure le 2026-12-12 — mais sans lui, le
+# noyau tue un programme faute de memoire.
+#
+# Sur le disque SYSTEME, jamais sur un disque USB : un disque qu'on debranche
+# pendant qu'il porte de la memoire fait planter les programmes concernes.
+#
+# Tourne a chaque demarrage, idempotent, sans marqueur : il cree le fichier
+# s'il manque, repose son etiquette SELinux, l'active s'il ne l'est pas.
+set -euo pipefail
+
+FICHIER=/var/swap/swapfile
+TAILLE_GIO=8
+# Ne jamais manger la place du systeme : on garde au moins ceci de libre
+# APRES avoir pose le fichier.
+GARDER_LIBRE_GIO=32
+
+rm -f "$FICHIER.neuf"   # reste d'une creation interrompue : jamais pris pour bon
+
+if [ ! -f "$FICHIER" ]; then
+    libre=$(df --output=avail -B1G /var | tail -1 | tr -d ' ')
+    if [ "$libre" -lt $((TAILLE_GIO + GARDER_LIBRE_GIO)) ]; then
+        echo "s-filet-memoire : ${libre} Gio libres sur /var — pas de filet (il en faut $((TAILLE_GIO + GARDER_LIBRE_GIO)))"
+        exit 0
+    fi
+    install -d -m 0700 /var/swap
+    # « mkswap --file » cree le fichier lui-meme, avec fallocate et, sur
+    # btrfs, sans copie sur ecriture — les deux conditions d'un fichier
+    # d'echange valide. Ecrit a cote puis renomme : un fichier a moitie fait
+    # ne porte jamais le nom definitif.
+    mkswap --file --size "${TAILLE_GIO}G" -q "$FICHIER.neuf"
+    chmod 0600 "$FICHIER.neuf"
+    mv "$FICHIER.neuf" "$FICHIER"
+    echo "s-filet-memoire : $FICHIER cree (${TAILLE_GIO} Gio)"
+fi
+
+# Dans /var, la politique SELinux donne « var_t » ; swapon, lance par init,
+# exige « swapfile_t ». mkswap la pose a la creation, mais un « restorecon »
+# de /var la remettrait a var_t : on la repose a chaque demarrage.
+if [ -e /sys/fs/selinux/enforce ]; then
+    chcon -t swapfile_t "$FICHIER"
+fi
+
+if ! swapon --show=NAME --noheadings | grep -qxF "$FICHIER"; then
+    swapon --priority 10 "$FICHIER"
+    echo "s-filet-memoire : active (priorite 10, apres zram)"
+fi

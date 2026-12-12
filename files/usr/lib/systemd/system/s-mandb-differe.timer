@@ -1,0 +1,16 @@
+[Unit]
+Description=S - l'index des pages de manuel, apres le demarrage et non pendant
+
+# Mesure du 2026-12-12 sur l'ASUS Vivo AIO : « fedora-atomic-desktop-mandb-update »
+# tournait a CHAQUE demarrage, 53 s de lectures sur un disque a plateaux, en
+# meme temps que tout le reste — sur ce disque, c'est la concurrence qui coute.
+# Son activation au demarrage est retiree (preset 10-s.preset) ; ce minuteur
+# le lance un quart d'heure apres, en priorite disque « idle » (voir le
+# complement 10-s-limite.conf) : il ne lit que quand personne d'autre ne lit.
+
+[Timer]
+OnBootSec=15min
+Unit=fedora-atomic-desktop-mandb-update.service
+
+[Install]
+WantedBy=timers.target

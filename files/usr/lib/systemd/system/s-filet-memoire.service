@@ -1,0 +1,14 @@
+[Unit]
+Description=S - filet de memoire : fichier d'echange de secours, apres zram
+Documentation=file:///usr/libexec/s-filet-memoire
+RequiresMountsFor=/var
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/s-filet-memoire
+# La creation tient en une seconde (fallocate) ; la borne n'est qu'un filet.
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

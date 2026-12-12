@@ -105,9 +105,13 @@ fi
 # /usr, sans jamais toucher a /etc, ce qui est exactement ce qu'il faut sur
 # ostree.
 #
-# Le dimensionnement : la moitie de la memoire, plafonnee a 8 Gio. S vit sur un
-# disque USB a plateaux, ou un swap sur disque serait catastrophique — le swap
-# compresse en memoire n'est pas un luxe ici, c'est ce qui evite l'effondrement.
+# Le dimensionnement : toute la memoire, plafonnee a 8 Gio. C'etait la moitie
+# jusqu'au 2026-12-12 ; mesure ce jour-la sur l'ASUS Vivo AIO (8 Go, disque
+# systeme a plateaux) : zram tenait 3,2 Go de donnees dans 0,8 Go de memoire
+# (4 pour 1) et n'avait plus que 0,9 Go de place. Un zram de la taille de la
+# memoire ne la consomme pas d'avance — il ne prend que ce qu'il compresse.
+# C'est la base (Bazzite) qui pose deja « min(ram, 8192) » ; S l'avait
+# divise par deux sans mesure.
 # Pour le couper un jour, « zram-size = 0 » suffit : les peripheriques de
 # taille finale nulle sont ecartes, et plus aucune unite n'est engendree.
 install -d /usr/lib/systemd/zram-generator.conf.d
@@ -115,12 +119,47 @@ cat > /usr/lib/systemd/zram-generator.conf.d/90-s-zram.conf <<'CONF'
 # Pose par S. Un fragment conf.d l'emporte sur le fichier principal, quel que
 # soit son dossier : ceci bat le reglage de la base sans toucher a /etc.
 [zram0]
-zram-size = min(ram / 2, 8192)
+zram-size = min(ram, 8192)
 compression-algorithm = zstd
 swap-priority = 100
 CONF
-echo "  zram          : reglage de S pose (min(ram/2, 8 Gio), zstd) — le peripherique"
+echo "  zram          : reglage de S pose (min(ram, 8 Gio), zstd) — le peripherique"
 echo "                  reste recree a chaque demarrage, c'est de la RAM"
+
+# ---------------------------------------------------------------------------
+# 4. La memoire et le disque d'une petite machine — 2026-12-12
+# ---------------------------------------------------------------------------
+# Mesure sur l'ASUS Vivo AIO (8 Go, S sur un disque de 5400 tr/min) : 10 a
+# 30 % du temps bloque sur le disque. Trois pieces, toutes dans files/ :
+#   - /etc/sysctl.d/90-s-memoire.conf : compresser plutot que relire le disque
+#     (dans /etc, parce que tuned ne relit que /etc/sysctl.d apres un profil) ;
+#   - 60-s-lecture-anticipee.rules : la lecture anticipee des disques a
+#     plateaux internes, mesuree (voir l'en-tete de la regle) ;
+#   - s-filet-memoire.service : un fichier d'echange de secours, sous zram.
+# Et mandb sort du demarrage (voir 10-base.sh).
+test -s /etc/sysctl.d/90-s-memoire.conf \
+    || { echo "ECHEC : 90-s-memoire.conf absent de /etc/sysctl.d." >&2; exit 1; }
+grep -qx 'vm.swappiness = 180' /etc/sysctl.d/90-s-memoire.conf \
+    || { echo "ECHEC : 90-s-memoire.conf ne pose plus swappiness=180." >&2; exit 1; }
+test -s /usr/lib/udev/rules.d/60-s-lecture-anticipee.rules \
+    || { echo "ECHEC : la regle de lecture anticipee est absente." >&2; exit 1; }
+grep -q 'ATTR{queue/read_ahead_kb}=' /usr/lib/udev/rules.d/60-s-lecture-anticipee.rules \
+    || { echo "ECHEC : la regle de lecture anticipee ne pose plus rien." >&2; exit 1; }
+chmod 0755 /usr/libexec/s-filet-memoire
+bash -n /usr/libexec/s-filet-memoire \
+    || { echo "ECHEC : s-filet-memoire contient une erreur de syntaxe." >&2; exit 1; }
+grep -q 'swapon --priority 10' /usr/libexec/s-filet-memoire \
+    || { echo "ECHEC : le filet ne passe plus apres zram (priorite 10)." >&2; exit 1; }
+systemctl enable s-filet-memoire.service
+systemctl disable fedora-atomic-desktop-mandb-update.service 2>/dev/null || true
+systemctl enable s-mandb-differe.timer
+test -L /etc/systemd/system/timers.target.wants/s-mandb-differe.timer \
+    || { echo "ECHEC : s-mandb-differe.timer n'est pas active." >&2; exit 1; }
+test ! -e /etc/systemd/system/multi-user.target.wants/fedora-atomic-desktop-mandb-update.service \
+    || { echo "ECHEC : mandb est encore active au demarrage." >&2; exit 1; }
+grep -q '^IOSchedulingClass=idle' /usr/lib/systemd/system/fedora-atomic-desktop-mandb-update.service.d/10-s-limite.conf \
+    || { echo "ECHEC : mandb n'est plus en priorite disque idle." >&2; exit 1; }
+echo "  memoire       : swappiness 180, filet d'echange sous zram, mandb differe de 15 min"
 
 # ---------------------------------------------------------------------------
 # Le controle du carnet : rien hors /usr
