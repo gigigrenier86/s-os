@@ -945,8 +945,18 @@ def _lancer_salon_rapide():
     return True, "Steam Big Picture en cours d'ouverture"
 
 
+def _retroarch_pose():
+    """Natif (vieille image) ou Flatpak, utilisateur ou systeme. Lu sur le
+    disque, sans lancer « flatpak info » a chaque ouverture de la barre."""
+    if _outil("retroarch"):
+        return True
+    return any(os.path.isdir(os.path.join(d, "org.libretro.RetroArch"))
+               for d in (os.path.expanduser("~/.local/share/flatpak/app"),
+                         "/var/lib/flatpak/app"))
+
+
 def _retro_rapide_disponible():
-    return bool(_outil("gamescope")) and bool(_outil("retroarch"))
+    return bool(_outil("gamescope")) and _retroarch_pose()
 
 
 def _lancer_retro_rapide():

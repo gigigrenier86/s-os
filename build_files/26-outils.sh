@@ -37,39 +37,24 @@ rm -f /etc/yum.repos.d/vscode.repo
 dnf5 install -y /usr/bin/node /usr/bin/npm
 
 # -------------------------------------------------------- Claude Code -----
-# Il existe un depot RPM officiel et SIGNE — verifie le 2026-08-20 :
-# repodata/repomd.xml et la cle PGP repondent tous deux en HTTP 200.
-#
-# On l'emploie plutot que l'installateur « curl | bash », qui ecrit dans
-# $HOME : sur cette image HOME vaut /root, lien vers var/roothome, donc tout
-# serait parti hors de l'image sans qu'aucune erreur ne le signale.
-#
-# L'installateur natif reste le bon outil APRES le demarrage, lance par
-# l'utilisateur pour son compte : il pose dans ~/.local, qui est inscriptible
-# et passe devant /usr/bin dans le PATH. L'image fournit un plancher.
-rpm --import https://downloads.claude.ai/keys/claude-code.asc
-cat > /etc/yum.repos.d/claude-code.repo <<'REPO'
-[claude-code]
-name=Claude Code
-baseurl=https://downloads.claude.ai/claude-code/rpm/stable
-enabled=1
-gpgcheck=1
-gpgkey=https://downloads.claude.ai/keys/claude-code.asc
-REPO
-dnf5 install -y claude-code
-rm -f /etc/yum.repos.d/claude-code.repo
+# SORTI DE L'IMAGE le 2026-12-12 (« que tous les natifs soient des options ») :
+# le paquet RPM pesait 383 Mo. Il se pose par « Options de S » avec
+# l'installateur natif officiel, dans ~/.local/bin, qui passe devant /usr/bin
+# dans le PATH et SE MET A JOUR SEUL — ce que le RPM fige dans l'image ne
+# faisait qu'a chaque construction. L'extension VS Code garde sa propre copie.
+# s-claude (lanceur personnel) cherche « claude » par le PATH : rien a changer.
 
 # ---------------------------------------------------------- Verification --
 # Le controle qui compte vraiment : rien n'a-t-il atterri hors de /usr et
 # /etc ? Un fichier dans /var serait perdu au deploiement, sans le moindre
 # message. C'est l'echec silencieux, le pire des deux.
-if rpm -ql code claude-code 2>/dev/null | grep -E '^/(var|opt)/|^/usr/local/'; then
+if rpm -ql code 2>/dev/null | grep -E '^/(var|opt)/|^/usr/local/'; then
     echo "ECHEC : des fichiers ont ete poses hors de /usr et /etc." >&2
     exit 1
 fi
 
 manque=0
-for b in /usr/bin/code /usr/bin/node /usr/bin/npm /usr/bin/claude; do
+for b in /usr/bin/code /usr/bin/node /usr/bin/npm; do
     [[ -e "$b" ]] || { echo "ABSENT : $b" >&2; manque=1; }
 done
 [[ "$manque" -eq 0 ]] || exit 1
@@ -91,4 +76,3 @@ echo "Outils poses :"
 /usr/bin/code --user-data-dir /tmp/version-vscode --version 2>/dev/null | head -1 | sed 's/^/  VS Code      /' || true
 rm -rf /tmp/version-vscode
 /usr/bin/node   --version 2>/dev/null | sed 's/^/  Node         /' || true
-/usr/bin/claude --version 2>/dev/null | head -1 | sed 's/^/  Claude Code  /' || true

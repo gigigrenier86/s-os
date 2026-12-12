@@ -588,6 +588,18 @@ grep -q 's-windows --preparer' /usr/bin/s-options \
     || { echo "ECHEC : s-options ne sait plus poser Proton." >&2; exit 1; }
 grep -q -- '--traduction-arm' /usr/bin/s-options \
     || { echo "ECHEC : s-options ne sait plus poser la traduction ARM." >&2; exit 1; }
+# Les natifs sortis de l'image le 2026-12-12 : chacun doit pouvoir revenir par
+# s-options, et ne doit plus etre dans l'image.
+grep -qF 'https://claude.ai/install.sh' /usr/bin/s-options \
+    || { echo "ECHEC : s-options ne sait plus poser Claude Code." >&2; exit 1; }
+grep -qF 'anthropic.claude-code' /usr/bin/s-options \
+    || { echo "ECHEC : s-options ne sait plus poser les extensions VS Code." >&2; exit 1; }
+grep -qF 'org.libretro.RetroArch' /usr/bin/s-options \
+    || { echo "ECHEC : s-options ne sait plus poser RetroArch." >&2; exit 1; }
+grep -qF 'flatpak run org.libretro.RetroArch' /usr/bin/s-retro-rapide \
+    || { echo "ECHEC : Retro rapide ne sait plus lancer RetroArch en Flatpak." >&2; exit 1; }
+[ ! -e /usr/bin/claude ] && [ ! -e /usr/bin/retroarch ] && [ ! -e /etc/skel/.vscode/extensions ] \
+    || { echo "ECHEC : Claude Code, RetroArch ou les extensions VS Code sont revenus dans l'image." >&2; exit 1; }
 grep -q 'Type=simple' /usr/lib/systemd/user/s-options.service \
     || { echo "ECHEC : s-options.service n'est plus Type=simple — une boite qui attend un humain bloquerait la session." >&2; exit 1; }
 test -s /usr/share/applications/s-options.desktop \

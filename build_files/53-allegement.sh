@@ -52,6 +52,42 @@ command -v fcitx5 >/dev/null \
     || { echo "ECHEC : fcitx5 a disparu — la saisie n'aurait plus de moteur." >&2; exit 1; }
 echo "  ibus retire, fcitx5 conserve"
 
+# --- Ce que rien n'utilise dans S — 2026-12-12 (~730 Mo) ------------------
+# Releve sur l'ASUS Vivo AIO, paquet par paquet, avec
+# « dnf5 repoquery --installed --whatrequires » (qui voit aussi les
+# dependances par bibliotheque, contrairement a « rpm -q --whatrequires ») :
+# aucun paquet hors de cette liste ne depend de ceux-ci, et ni S ni les
+# scripts de Bazzite (/usr/bin, /usr/libexec, /usr/share/ublue-os) ne les
+# appellent.
+#   fonds d'ecran de KDE    294 Mo  Constellation ne les lit pas, S a les siens
+#   theme Oxygen            160 Mo  S utilise Breeze (icones, curseurs, style)
+#   Akonadi + MariaDB       ~120 Mo la base de l'agenda et du courriel de KDE ;
+#                                   aucune application qui s'en sert
+#   boto3 / botocore        ~125 Mo la bibliotheque Amazon Web Services pour Python
+# On ne retire que ce qui est la : « dnf5 remove » d'un nom absent peut faire
+# echouer toute la transaction, et un « || true » la-dessus laisserait l'image
+# lourde sans un mot.
+inutiles=$(rpm -q --qf '%{NAME}\n' \
+    plasma-workspace-wallpapers \
+    plasma-oxygen plasma-oxygen-qt5 plasma-oxygen-qt6 \
+    oxygen-cursor-themes oxygen-icon-theme oxygen-sounds \
+    akonadi-server akonadi-server-mysql \
+    mariadb-server mariadb-backup mariadb-cracklib-password-check mariadb-gssapi-server \
+    python3-boto3 python3-botocore python3-s3transfer \
+    | grep -v ' is not installed$' || true)
+if [ -n "$inutiles" ]; then
+    # shellcheck disable=SC2086
+    dnf5 remove -y $inutiles
+fi
+# Le retrait ne doit avoir emporte rien de ce dont S se sert.
+for p in plasma-workspace kwin breeze-cursor-theme breeze-icon-theme; do
+    rpm -q "$p" >/dev/null 2>&1 \
+        || { echo "ECHEC : le retrait a emporte $p." >&2; exit 1; }
+done
+test -s /usr/share/wallpapers/FoudreGelee/contents/images/3840x2160.png \
+    || { echo "ECHEC : le fond de S a disparu avec les fonds de KDE." >&2; exit 1; }
+echo "  fonds KDE, Oxygen, Akonadi/MariaDB, boto3 retires"
+
 # --- homebrew.tar.zst : l'archive bootstrap de Bazzite (157 Mo) -----------
 # brew vit deja dans /home/linuxbrew ; l'archive n'est jamais re-depliee.
 rm -f /usr/share/homebrew.tar.zst /usr/share/applications/bbrew.desktop

@@ -7,46 +7,14 @@ source /ctx/build_files/lib-opt.sh
 # ==========================================================================
 
 # ------------------------------------------------------------- RetroArch --
-# CORRECTION d'une erreur commise plus tot : RetroArch n'est PAS dans RPM
-# Fusion, il est dans les depots FEDORA officiels — verifie le 2026-08-20 sur
-# le systeme installe, « dnf5 list --available retroarch » rend 1.22.0-20.fc44.
-# Ma verification precedente avait ete mal lue, la sortie etant coupee.
-#
-# Il ne pose aucun fichier hors /usr et /etc : aucun detour ostree.
-#
-# « install_weak_deps=False » n'est pas cosmetique : les Recommends de
-# retroarch tirent les quatorze coeurs, les assets, la base et les filtres
-# d'un seul coup. On choisit plutot que de subir.
-dnf5 install -y --setopt=install_weak_deps=False \
-    retroarch retroarch-assets retroarch-filters
-
-# Les quatorze coeurs qui existent VRAIMENT, releves un a un dans les depots.
-# Cinq noms que j'avais supposes n'existent nulle part : libretro-snes9x,
-# libretro-beetle-psx, libretro-genesis-plus-gx, libretro-mupen64plus et
-# libretro-flycast. Le SNES est couvert par bsnes-mercury, la PS1 par
-# pcsx-rearmed ; Mega Drive, N64 et Dreamcast ne le sont par aucun paquet.
-dnf5 install -y --setopt=install_weak_deps=False \
-    libretro-beetle-ngp \
-    libretro-beetle-pce-fast \
-    libretro-beetle-vb \
-    libretro-beetle-wswan \
-    libretro-bsnes-mercury \
-    libretro-desmume2015 \
-    libretro-gambatte \
-    libretro-gw \
-    libretro-handy \
-    libretro-mgba \
-    libretro-nestopia \
-    libretro-pcsx-rearmed \
-    libretro-prosystem \
-    libretro-stella2014
-
-# « retroarch-database » est volontairement absent : 290 Mio pour le seul
-# scan de contenu. Il s'ajoute apres coup si le besoin s'en fait sentir.
-#
-# A SAVOIR, et ce n'est pas un defaut de S : la construction Fedora desactive
-# l'acces reseau, donc le telechargeur de coeurs interne est inerte. C'est
-# pourquoi les coeurs sont poses ici, en paquets.
+# SORTI DE L'IMAGE le 2026-12-12, a la demande de l'utilisateur (« que tous
+# les natifs soient des options »). Il pesait 230 Mo en 17 paquets (retroarch,
+# ses assets, ses filtres et quatorze coeurs) et n'avait ete lance que 7 fois
+# depuis aout. Il se pose desormais par « Options de S », en Flatpak officiel
+# de libretro (org.libretro.RetroArch) — meme identifiant d'application que
+# le paquet Fedora, donc l'etoile et l'epingle survivent. Le Flatpak garde son
+# telechargeur de coeurs en marche, ce que la construction Fedora coupait.
+# « Retro rapide » (s-retro-rapide) lance le Flatpak.
 
 # ------------------------------------------------------- Archives : Ark ---
 # DEMANDE EXPLICITE DE L'UTILISATEUR (« incorpore 7zip a S »). VERIFIE AVANT
@@ -79,17 +47,16 @@ dnf5 install -y --setopt=install_weak_deps=False \
 dnf5 install -y --setopt=install_weak_deps=False ark 7zip
 
 # ---------------------------------------------------------- Verification --
-if rpm -ql retroarch retroarch-assets retroarch-filters 2>/dev/null \
-   | grep -E '^/(var|opt)/|^/usr/local/'; then
-    echo "ECHEC : RetroArch a pose des fichiers hors de /usr et /etc." >&2
+# RetroArch ne doit plus etre dans l'image, meme si la base venait un jour a
+# le poser : on le retire s'il est la, puis on le verifie.
+if rpm -q retroarch >/dev/null 2>&1; then
+    dnf5 remove -y 'retroarch*' 'libretro-*'
+fi
+if rpm -q retroarch >/dev/null 2>&1 || [[ -e /usr/bin/retroarch ]]; then
+    echo "ECHEC : RetroArch est encore dans l'image — il est passe en option." >&2
     exit 1
 fi
-
-manque=0
-[[ -x /usr/bin/retroarch ]]           || { echo "ABSENT : /usr/bin/retroarch" >&2; manque=1; }
-[[ "$manque" -eq 0 ]] || exit 1
+[[ -x /usr/bin/ark ]] || { echo "ABSENT : /usr/bin/ark" >&2; exit 1; }
 
 # Rapport non bloquant : voir la note de 26-outils.sh.
-echo "Applications posees :"
-/usr/bin/retroarch --version 2>&1 | head -1 | sed 's/^/  RetroArch  /' || true
-echo "  coeurs     $(ls /usr/lib64/libretro/*.so 2>/dev/null | wc -l) fichiers" || true
+echo "Applications posees : ark, 7zip ; RetroArch passe dans « Options de S »."

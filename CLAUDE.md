@@ -8,6 +8,31 @@ Interface en français.
 
 ---
 
+## 2026-12-12 (nuit, suite) — ~1,8 Go sortis de l'image : trois natifs en options, quatre paquets inutilisés retirés
+
+*Demandes : « on peut mettre quoi dans Options de S pour alléger l'image ? », puis « go pour tout et pousse, en fait j'aimerais que tous les natifs soient des options », puis « faut pas oublier le but de base, Windows, Linux et Android, main dans la main ».*
+
+**Passent dans « Options de S »** (`s-options`, tout coché d'avance, proposé à la première session puis au menu) :
+
+| Natif | Poids dans l'image | Comment il revient |
+|---|---|---|
+| Claude Code (ligne de commande) | 383 Mo (RPM) | installateur officiel `claude.ai/install.sh`, **téléchargé puis exécuté** (jamais `curl \| bash`), dans `~/.local/bin`, se met à jour seul. `s-claude` le trouve par le `PATH` |
+| Extensions VS Code de `/etc/skel` (Claude Code, français) | 429 Mo | `code --install-extension`. Elles ne servaient qu'aux comptes créés après le déploiement ; `argv.json` (locale fr) reste dans `/etc/skel` |
+| RetroArch et ses 14 cœurs | 230 Mo (17 paquets) | Flatpak officiel `org.libretro.RetroArch` (même identifiant que le paquet Fedora : l'étoile et l'épingle survivent). « Rétro rapide » lance le Flatpak ; s'il manque, il le dit au lieu d'échouer en silence |
+
+**Retirés, parce que rien ne s'en sert** (`53-allegement.sh`) : fonds d'écran de KDE (294 Mo), thème Oxygen (160 Mo), Akonadi + MariaDB (~120 Mo), boto3/botocore (~125 Mo). Vérifié avec `dnf5 repoquery --installed --whatrequires`, qui voit les dépendances par bibliothèque (`rpm -q --whatrequires` par nom ne les voit pas et rendait « personne » à tort pour `nodejs26-libs`) : aucun paquet hors de la liste n'en dépend ; ni S ni les scripts de Bazzite ne les appellent. On ne retire que ce qui est présent : un `dnf5 remove … || true` sur un nom absent aurait pu laisser l'image lourde sans un mot.
+
+**Restent dans l'image, et pourquoi — « main dans la main ».** Ce sont des pièces dont une couture entre les mondes dépend, ou l'outil de travail quotidien :
+- **Vivaldi** : c'est S Web, et le navigateur qui ouvre les liens venus de Windows (`winebrowser` → `xdg-open`) et d'Android. Son Flatpak (`com.vivaldi.Vivaldi`, 507 Mo) ne lirait pas les stratégies de `/etc/vivaldi/policies/managed` (le bac à sable voit l'`/etc` de l'hôte sous `/run/host/etc`).
+- **VS Code** (1,1 Go, environ 145 lancements) : son Flatpak (`com.visualstudio.code`) est un bac à sable où le terminal, git, podman et Claude Code ne voient pas l'hôte.
+- **VLC** (IPTV), **EasyEffects** (l'égaliseur de la barre latérale), **ark/7zip** (le geste « Compresser »), **yt-dlp/aria2/qBittorrent** (les téléchargements), **gamemode** (chargé par les jeux, Windows compris), **mosh** (le téléphone), **RecompLauncher** : petits, et des gestes de S les appellent. En Flatpak, chacun tirerait en plus son socle (*runtime*) : la machine utiliserait **plus** de disque, pas moins.
+- **Node** (94 Mo) : pourrait venir de Homebrew ; non fait, question posée.
+
+**Non prouvé :**
+- **Rien n'a été installé par les nouvelles options.** `s-options` a tourné à blanc (faux `kdialog` et `notify-send`) : sur l'image actuelle il propose LibreOffice et RetroArch, et ne propose pas Claude Code ni les extensions, encore présents. L'installateur de Claude Code, `code --install-extension` et le Flatpak de RetroArch n'ont pas été lancés par lui.
+- **RetroArch en Flatpak sous gamescope** (« Rétro rapide ») n'a jamais tourné ; seul le natif l'avait fait (2026-09-10). Les cœurs du Flatpak sont à télécharger par son propre outil.
+- **Après la mise à jour, `claude` disparaît du terminal** tant que l'option n'est pas posée. `s-options` n'a jamais tourné sur cette machine (il arrive avec `e3f62bb`) : il devrait s'ouvrir à la première session.
+
 ## 2026-12-12 (nuit) — S rame sur l'ASUS : le disque système et la mémoire, et ce qui est posé
 
 *Demandes : « vérifie d'abord comment optimiser S pour cette machine, car c'est lent », puis « je veux que cet ordi run mieux, avec la moitié de RAM de la M720q car je ne l'aurai plus, c'est-tu possible d'utiliser la Seagate 5 To ou du moins une partie comme RAM ? », puis « oui go pour tout ». Heures en UTC.*
@@ -50,7 +75,7 @@ Règle de choix posée **avant** la mesure : la plus petite valeur à 3 % du mei
 - **Le gain ressenti n'est pas mesuré.** Le PSI juste après la mesure (10 % à 10 s) est faussé par les vidages de cache. À relever demain : PSI `io` et `memory` au repos, puis `systemd-analyze` et `critical-chain plasmalogin.service` après un redémarrage (zram, mandb et Android ne jouent qu'au démarrage).
 - **La règle udev au démarrage** : la source inconnue des 8192 pourrait repasser après elle. Relever `cat /sys/block/sda/queue/read_ahead_kb` après le prochain démarrage.
 - **Android à la demande n'a pas été cliqué.** Le chemin existe dans le code ; la quinzaine de secondes du premier lancement est estimée, pas mesurée. Android tourne encore dans cette session.
-- **Rien n'est construit.** Commité, pas poussé. Les ponts de `/etc` portent le même contenu que l'image ; après la mise à jour, ceux qui masquent un fichier de `/usr/lib` (règle udev, zram, complément et minuteur de mandb) sont à retirer pour que l'image reprenne la main, et `s-filet-memoire-pont.service` avec `/usr/local/libexec/s-filet-memoire`.
+- **Construit, pas déployé.** `6d3f6f1` poussé, construction verte (run `49017410848`) ; `uupd` le tirera à 04 h 00 UTC. Les ponts de `/etc` portent le même contenu que l'image ; après la mise à jour, ceux qui masquent un fichier de `/usr/lib` (règle udev, zram, complément et minuteur de mandb) sont à retirer pour que l'image reprenne la main, et `s-filet-memoire-pont.service` avec `/usr/local/libexec/s-filet-memoire`.
 - **Le plus gros levier reste matériel** : un SSD SATA de 2,5 pouces à la place de la Seagate 1 To (une lecture au hasard passerait de ~8 ms à ~0,1 ms), ou des barrettes plus grosses. Le Kingston, seul disque rapide, reste à Windows (consigne de l'utilisateur).
 
 ## 2026-12-12 (soir) — La Seagate USB 5 To est effacée : exFAT, et sa lenteur venait d'une lecture anticipée de 64 Mo

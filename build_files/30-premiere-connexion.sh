@@ -18,57 +18,23 @@ set -euxo pipefail
 # deploiement. Un compte deja existant ne recevra rien.
 
 SKEL=/etc/skel/.vscode
-ATELIER=/tmp/atelier-vscode
+install -d -m 0755 "${SKEL}"
 
-install -d -m 0755 "${SKEL}" "${SKEL}/extensions"
-install -d -m 0700 "${ATELIER}/maison" "${ATELIER}/donnees"
-
-# Deux reglages sans lesquels rien ne se pose :
+# LES EXTENSIONS NE SONT PLUS DANS L'IMAGE depuis le 2026-12-12 (« que tous
+# les natifs soient des options ») : /etc/skel/.vscode pesait 429 Mo dans
+# l'image, pour ne servir qu'aux comptes crees APRES le deploiement — un
+# compte deja existant n'en recevait rien. Claude Code et le pack francais se
+# posent desormais par « Options de S » (code --install-extension, dans le
+# dossier de l'utilisateur), et VS Code les tient ensuite a jour lui-meme.
 #
-#   --user-data-dir  OBLIGATOIRE. C'est le seul drapeau qui leve le garde-fou
-#                    « ne pas lancer en root » de /usr/share/code/bin/code.
-#                    Sans lui : sortie en code 1, aucune extension, aucun
-#                    message clair.
-#   HOME redirige    /root est un lien vers var/roothome. Sans redirection, le
-#                    CLI ecrirait hors de l'image.
-#
-# « --no-sandbox » est en revanche inutile : --install-extension tourne dans
-# Node via cli.js et ne demarre jamais Chromium. Ni DISPLAY ni xvfb requis.
-export HOME="${ATELIER}/maison"
-export DONT_PROMPT_WSL_INSTALL=1
-
-poser_extension() {
-    /usr/bin/code \
-        --user-data-dir "${ATELIER}/donnees" \
-        --extensions-dir "${SKEL}/extensions" \
-        --install-extension "$1" --force 2>&1 | tail -3 \
-    || { echo "AVERTISSEMENT : extension $1 non posee." >&2; return 0; }
-}
-
-poser_extension anthropic.claude-code
-poser_extension ms-ceintl.vscode-language-pack-fr
-
-# « google.geminicodeassist » est volontairement absent. Elle pese environ
-# 178 Mio et /etc/skel est recopie POUR CHAQUE COMPTE cree. Gemini reste servi
-# par son lanceur en fenetre dediee. A rajouter en une ligne si le besoin se
-# confirme.
-
-# L'editeur s'ouvre en francais sans qu'on ait a le lui demander.
-# VS Code n'ecrase jamais un argv.json deja present : l'utilisateur garde la
-# main.
-printf '{\n\t"locale": "fr"\n}\n' > /etc/skel/.vscode/argv.json
-
-# Le fichier extensions.json ecrit par le CLI porte « relativeLocation »
-# depuis VS Code 1.75 : les chemins se recalculent depuis le dossier courant,
-# donc la recopie /etc/skel -> /var/home/<compte> reste valide. Ne jamais en
-# fabriquer un a la main avec des chemins absolus — c'est le seul cas ou les
-# extensions sont ignorees en silence.
-rm -rf "${ATELIER}"
-chmod -R a+rX /etc/skel/.vscode
-
-echo "Extensions posees dans /etc/skel :"
-ls -1 "${SKEL}/extensions" 2>/dev/null | sed 's/^/  /' || echo "  aucune"
-echo "  poids : $(du -sh /etc/skel/.vscode 2>/dev/null | cut -f1) par compte cree"
+# Ce qui reste ici est minuscule : l'editeur s'ouvre en francais sans qu'on
+# ait a le lui demander. VS Code n'ecrase jamais un argv.json deja present :
+# l'utilisateur garde la main.
+printf '{\n\t"locale": "fr"\n}\n' > "${SKEL}/argv.json"
+chmod -R a+rX "${SKEL}"
+test ! -e "${SKEL}/extensions" \
+    || { echo "ECHEC : des extensions VS Code sont revenues dans /etc/skel." >&2; exit 1; }
+echo "  /etc/skel/.vscode : argv.json seul ($(du -sh "${SKEL}" | cut -f1)) — extensions par « Options de S »"
 
 # --------------------------------------------------------------------------
 # Ce qui reste a faire ici, et qui n'est pas oublie

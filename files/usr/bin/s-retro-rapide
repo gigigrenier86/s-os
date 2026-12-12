@@ -22,8 +22,17 @@ if ! command -v gamescope >/dev/null 2>&1; then
     echo "s-retro-rapide : gamescope introuvable." >&2
     exit 1
 fi
-if ! command -v retroarch >/dev/null 2>&1; then
-    echo "s-retro-rapide : retroarch introuvable." >&2
+# RetroArch n'est plus dans l'image depuis le 2026-12-12 : il se pose par
+# « Options de S », en Flatpak (org.libretro.RetroArch). Un retroarch natif,
+# s'il existe (vieille image), reste prefere : il demarre plus vite.
+if command -v retroarch >/dev/null 2>&1; then
+    RETROARCH=(retroarch)
+elif flatpak info org.libretro.RetroArch >/dev/null 2>&1; then
+    RETROARCH=(flatpak run org.libretro.RetroArch)
+else
+    echo "s-retro-rapide : RetroArch n'est pas pose — « Options de S »." >&2
+    timeout 5 notify-send -a S -i applications-games "Retro rapide" \
+        "RetroArch n'est pas encore pose. Ouvre « Options de S » dans le menu." 2>/dev/null &
     exit 1
 fi
 
@@ -45,7 +54,7 @@ sys.exit(0 if ok else 1)
 
 _appliquer_mode jeu
 
-gamescope --backend wayland -w 1920 -h 1080 -- retroarch --menu --fullscreen
+gamescope --backend wayland -w 1920 -h 1080 -- "${RETROARCH[@]}" --menu --fullscreen
 CODE=$?
 
 _appliquer_mode travail
