@@ -70,12 +70,6 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 # installation. Il se pose a la demande, en Flatpak, par « s-options » (voir
 # files/usr/bin/s-options). Les cinq lanceurs Microsoft 365 web restent, eux.
 
-# Lecteur IPTV natif — mpv seul, quelques Mo (playlists/QML deposes par COPY)
-RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
-    --mount=type=cache,dst=/var/cache/libdnf5,sharing=locked \
-    --mount=type=tmpfs,dst=/tmp \
-    bash /ctx/build_files/29-iptv.sh
-
 # RecompLauncher natif — un binaire de 18 Mo (WebKitGTK, deja dans l image), version
 # epinglee et verifiee par SHA-256. Remplace la version Windows sous Wine (3,5 Go de RAM).
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \

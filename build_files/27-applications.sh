@@ -16,6 +16,18 @@ source /ctx/build_files/lib-opt.sh
 # telechargeur de coeurs en marche, ce que la construction Fedora coupait.
 # « Retro rapide » (s-retro-rapide) lance le Flatpak.
 
+# ---------------------------------------------------- Lecteur video : VLC --
+# Pose jusqu'au 2026-12-12 par 29-iptv.sh, pour le lecteur IPTV de S, retire
+# ce jour-la (« enleve l'iptv »). VLC reste parce que c'est le seul lecteur
+# video de la machine et l'ouvreur par defaut des videos — sans lui, un
+# double-clic sur une video n'ouvrirait plus rien. vlc-libs est deja dans la
+# base (tire par phonon) ; on ajoute l'interface.
+dnf5 install -y --setopt=install_weak_deps=False vlc
+if rpm -ql vlc 2>/dev/null | grep -E '^/(var|opt)/|^/usr/local/'; then
+    echo "ECHEC : vlc a pose des fichiers hors de /usr et /etc." >&2
+    exit 1
+fi
+
 # ------------------------------------------------------- Archives : Ark ---
 # DEMANDE EXPLICITE DE L'UTILISATEUR (« incorpore 7zip a S »). VERIFIE AVANT
 # D'AGIR, PAS SUPPOSE : « ark » et « 7zip » sont deja dans l'image de base

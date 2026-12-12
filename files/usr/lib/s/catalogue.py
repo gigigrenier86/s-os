@@ -27,13 +27,6 @@ CATALOGUE_UNIFIE = {
         "description": "Lecteur multimédia universel (Linux natif)",
         "ico": "i-video"
     },
-    "cap player": {
-        "nom": "Cap Player",
-        "moteur": "android",
-        "action": "/usr/bin/s-magasin-android --installer com.cap.player",
-        "description": "Lecteur IPTV & VOD optimisé (Android)",
-        "ico": "i-video"
-    },
     "whatsapp": {
         "nom": "WhatsApp",
         "moteur": "android",

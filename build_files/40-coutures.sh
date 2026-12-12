@@ -12,7 +12,7 @@ echo "=== 40-coutures : les gestes qui manquaient ==="
 chmod 0755 /usr/bin/s-monde /usr/bin/s-ouvrir-* /usr/bin/s-menu-windows \
            /usr/bin/s-android /usr/bin/s-android-lancer /usr/bin/s-play-store \
            /usr/bin/s-diagnostic /usr/bin/s-nettoyer \
-           /usr/bin/s-magasin-android /usr/bin/s-web /usr/bin/s-iptv
+           /usr/bin/s-magasin-android /usr/bin/s-web
 
 # --- Un magasin de secours, a provenance certaine ---------------------------
 # Le Play Store arrive avec l'image GAPPS de Waydroid, telechargee au premier
@@ -736,39 +736,16 @@ test -s /usr/share/applications/s-sauvegarder.desktop \
     || { echo "ECHEC : le lanceur « S — Sauvegarder » a disparu." >&2; exit 1; }
 echo "  s-sauvegarder : filet pour reglages/ciel/lanceurs, sur le grand disque si branche"
 
-# --- LECTEUR IPTV NATIF — VLC, jamais un service qui fournit des chaines ---
-# Demande de l'utilisateur : un lecteur natif, sur le patron deja etabli
-# (build_files/29-iptv.sh installe vlc ; ce fichier depose le programme, le
-# QML et le lanceur). Aucune chaine n'est fournie par S : l'utilisateur
-# apporte sa propre playlist M3U ou son abonnement Xtream Codes.
-test -x /usr/bin/s-iptv \
-    || { echo "ECHEC : s-iptv absent ou non executable." >&2; exit 1; }
-test -s /usr/lib/s/iptv.py \
-    || { echo "ECHEC : iptv.py absent — s-iptv n'aurait rien pour lire une playlist." >&2; exit 1; }
-python3 -c "import ast; ast.parse(open('/usr/lib/s/iptv.py').read())" \
-    || { echo "ECHEC : iptv.py contient une erreur de syntaxe." >&2; exit 1; }
-python3 -c "import ast; ast.parse(open('/usr/bin/s-iptv').read())" \
-    || { echo "ECHEC : s-iptv contient une erreur de syntaxe." >&2; exit 1; }
-# L'adresse d'un flux vient d'une playlist, souvent prise chez un tiers : sans
-# « -- » avant elle, une ligne commencant par « - » serait lue par vlc comme une
-# OPTION. Meme garde-fou que mpv portait avant lui (mesure du 2026-09-18).
-grep -q '"--", url' /usr/bin/s-iptv \
-    || { echo "ECHEC : s-iptv n'isole plus l'adresse du flux par « -- » — une playlist pourrait injecter des options dans vlc." >&2; exit 1; }
-# Meme raison que s-constellation : un cache QML perime, laisse par un essai a
-# date reelle, serait relu sans verification a la place du QML deploye.
-grep -qF 'os.environ["QML_DISK_CACHE"] = "none"' /usr/bin/s-iptv \
-    || { echo "ECHEC : s-iptv ne coupe plus le cache disque de QML." >&2; exit 1; }
-test -s /usr/share/s/iptv/qml/Principal.qml \
-    || { echo "ECHEC : Principal.qml absent — s-iptv n'aurait aucune fenetre." >&2; exit 1; }
-python3 /ctx/build_files/verifier-iptv.py /usr/share/s/iptv/qml \
-    || { echo "ECHEC : la scene du lecteur IPTV ne charge pas proprement." >&2; exit 1; }
-test -s /usr/share/applications/s-iptv.desktop \
-    || { echo "ECHEC : s-iptv.desktop absent — aucune etoile pour le lecteur IPTV." >&2; exit 1; }
-grep -q '^Exec=/usr/bin/s-iptv$' /usr/share/applications/s-iptv.desktop \
-    || { echo "ECHEC : s-iptv.desktop ne pointe plus vers /usr/bin/s-iptv." >&2; exit 1; }
+# --- Le lecteur video, et plus de lecteur IPTV -----------------------------
+# Le lecteur IPTV de S (s-iptv) est RETIRE le 2026-12-12, a la demande de
+# l'utilisateur (« enleve l'iptv »). VLC reste : c'est le seul lecteur video
+# de la machine et l'ouvreur par defaut des videos (xdg-mime, video/mp4 ->
+# vlc.desktop, releve ce jour-la). Il est pose par 27-applications.sh.
+[ ! -e /usr/bin/s-iptv ] && [ ! -e /usr/share/applications/s-iptv.desktop ] \
+    || { echo "ECHEC : le lecteur IPTV est revenu dans l'image." >&2; exit 1; }
 command -v vlc >/dev/null \
-    || { echo "ECHEC : vlc absent — le lecteur IPTV n'aurait rien pour decoder un flux." >&2; exit 1; }
-echo "  s-iptv : lecteur IPTV natif (vlc), playlists M3U/Xtream Codes fournies par l'utilisateur"
+    || { echo "ECHEC : vlc absent — plus aucun lecteur video." >&2; exit 1; }
+echo "  lecteur video : vlc ; plus de lecteur IPTV"
 
 # --- Archives : Ark et 7-Zip, une dependance declaree, pas devinee ----------
 # « ark » et « 7zip » sont deja dans l'image de base Bazzite (verifie le
