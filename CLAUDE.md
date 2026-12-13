@@ -8,6 +8,51 @@ Interface en français.
 
 ---
 
+## 2026-12-13 — Kali à côté de S : 150 Go libérés sur la Seagate 1 To, et la Seagate 5 To devient la clé d'installation
+
+*Demandes : « on est sur la 1 To là ? », « comment accélérer ce pc, ou si j'implante S sur Kali Linux […] ça se fait ? », puis « j'en ai besoin pour ses outils car je vais suivre un cours de piratage éthique », « oui fais ça », et « elle est branchée, sinon utilise la seagate 5 To ». Heures en UTC, du 12 au 13 décembre.*
+
+**Reste à faire : l'installation de Kali, par l'utilisateur. Elle n'a pas commencé.**
+
+**Relevé avant tout geste.**
+- S tourne bien sur la Seagate 1 To (`/sysroot` sur `sda4`, `/boot` sur `sda3`), image `44.20261206.652191b`.
+- Démarrage de 06 h 25 : 2 min 10 s, racine propre (aucun journal rejoué).
+- Démarrage de ~21 h 12 : 2 min 49 s, dont 26 s au menu S / Windows, 23 s d'initrd et 1 min 52 d'espace utilisateur.
+- Les réglages du 2026-12-12 tiennent après redémarrage, par les ponts de `/etc` (l'image corrigée n'est pas déployée) : lecture anticipée à 512 Ko, zram 7,6 Go, fichier d'échange de 8 Go inutilisé, Android inactif. **La règle udev de lecture anticipée tient donc au démarrage.**
+- `input-remapper.service` (de la base) échoue au démarrage après 45 s. Sa désactivation est proposée, **non confirmée, donc non faite**.
+- Wi-Fi Qualcomm Atheros QCA9377 (`ath10k_pci`) : `iw list` annonce le mode moniteur. **L'injection n'est pas testée.** `/dev/kvm` est présent ; ni `virt-manager` ni `qemu` ne sont installés.
+
+**Les réponses données.**
+- **S par-dessus Kali : non.** S est une image `bootc` construite sur Fedora (Bazzite), Kali est basé sur Debian.
+- **Kali dans un conteneur `distrobox` : possible mais trop limité pour un cours** (noyau de S, droits administrateur à part pour `nmap` en SYN ou la capture).
+- **Retenu : le vrai Kali en double démarrage**, sauf si le plan de cours exige une machine virtuelle (pas encore vérifié).
+- Accélérer ce PC, par ordre d'effet : un SSD SATA 2,5 pouces à la place de la 1 To, puis 2 × 8 Go SODIMM DDR4-2400.
+
+**La place.** `DONNEES` (`sda5`), vérifiée vide, passe de **429 à 279 Go** (899 700 736 → 585 105 408 secteurs, même début). **150 Go libres en fin de disque.** `sfdisk -d` avant et après : seule la taille de `sda5` change. Table d'avant : `~/sauvegarde-disques-2026-12-11/sda-avant-kali.sfdisk`. La table des sections plus bas (429 Go) est donc dépassée.
+
+**Deux accrocs pendant la réduction.**
+- Juste après, `ntfsfix -n` a dit « alternate boot sector : BAD ». Au contrôle suivant : **OK**, montage en lecture seule réussi (279 Go, 74 Mo pris). **La cause du premier verdict n'est pas établie.**
+- `ntfsresize --force` sans `--size` attend une confirmation, et `tail` cachait la question : la commande restait muette. **Arrêter la tâche de fond n'a pas tué le processus root** ; il a fallu une élévation de plus. Répondre d'avance (`yes |`).
+
+**L'ISO.** `kali-linux-2026.3-installer-amd64.iso`, dans `~/Téléchargements`. SHA-256 `db9cbed33edb45727d16911813c2434fcd1419585007884153be22a03b30ec2f`, égal à `SHA256SUMS`, dont la signature GPG est bonne (clé Kali 2025 `827C 8569 F251 8CC6 77FE CA1A ED65 462E C8D5 E4C5`, prise sur `archive.kali.org`, non certifiée par une toile de confiance).
+
+**La clé d'installation est la Seagate USB 5 To.** La clé SanDisk Ventoy n'a jamais été vue par le PC, même après changement de port (les erreurs `Cannot enable` de `usb2-port2` et `2-3-port4` reviennent au journal ; que ce soit la cause n'est pas établi).
+- La 5 To a été relevée vide (4,9 Mo pris, aucun fichier), puis **reformatée** par Ventoy 1.1.19 (archive vérifiée par SHA-256, `-I -g -L Seagate`) : exFAT « Seagate » de 4,5 To, plus `VTOYEFI` de 32 Mo. Elle reste utilisable sous Windows et Linux.
+- L'ISO y est copiée et **relue en `O_DIRECT` : même SHA-256**.
+
+**Pour installer.**
+1. 5 To branchée, redémarrer, menu de démarrage (**F8** ou Échap), la Seagate USB, puis l'ISO dans Ventoy.
+2. Partitionnement : **« Assisté – utiliser le plus grand espace libre continu »**, sur le **ST1000LM035**. Ni le Kingston (Windows), ni la 5 To.
+3. Chargeur sur le « chemin des médias amovibles » : **Non**.
+4. Au résumé, seules de **nouvelles** partitions sont formatées. Sinon, arrêter.
+5. Après l'installation, la machine peut démarrer sur Kali : le menu F8 ramène à **« S (disque interne) »**.
+
+**Après l'installation :** ajouter Kali à `/boot/grub2/custom.cfg`, à côté de S et Windows, en chaînant son chargeur sur `EFI-S` (le chemin, probablement `\EFI\kali\grubx64.efi`, est à vérifier sur le disque).
+
+**Non prouvé :** la 5 To n'a jamais démarré sous Ventoy sur cette machine ; Kali n'est pas installé ; que son mode assisté réutilise `EFI-S` sans la formater se lit au résumé, pas avant.
+
+---
+
 ## 2026-12-12 (nuit, suite) — ~1,8 Go sortis de l'image : trois natifs en options, quatre paquets inutilisés retirés
 
 *Demandes : « on peut mettre quoi dans Options de S pour alléger l'image ? », puis « go pour tout et pousse, en fait j'aimerais que tous les natifs soient des options », puis « faut pas oublier le but de base, Windows, Linux et Android, main dans la main ».*
