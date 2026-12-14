@@ -15,7 +15,7 @@ en dur donnerait un reglage mort et muet. Chaque reglage se DECLARE indisponible
 quand son materiel ou son outil manque, et reapparait le jour ou il revient.
 
 CE QU'ON NE REIMPLEMENTE PAS : le volume passe par wpctl (PipeWire), la
-luminosite par ddcutil (DDC/CI), le reseau par nmcli, l'energie par tuned-adm.
+luminosite par le retroeclairage ou ddcutil, le reseau par nmcli, l'energie par tuned-adm.
 Aucun de ces quatre n'est reecrit ici — on les appelle, et on rend ce qu'ils
 disent.
 """
@@ -314,14 +314,58 @@ def _basculer_webcam(actif):
 
 
 # --------------------------------------------------------------------------
-# La luminosite — par DDC/CI, la seule voie sur une machine sans ecran integre
+# La luminosite — deux voies : la dalle integree, sinon DDC/CI
 # --------------------------------------------------------------------------
 #
-# CETTE MACHINE N'A PAS D'ECRAN A ELLE. Un mini-PC de bureau n'a donc aucun
-# « backlight » dans /sys : brightnessctl n'y trouverait rien. DDC/CI parle a
-# l'ecran par le bus I2C du cable video, et le LG ULTRAGEAR de cette machine
-# repond — mesure du 2026-08-26, luminosite 60/100 lue sans droits root grace a
-# l'ACL posee sur /dev/i2c-1.
+# UN ECRAN INTEGRE (tout-en-un, portable) se regle par /sys/class/backlight. Un
+# ECRAN EXTERNE n'y apparait pas : on lui parle par le bus I2C du cable video,
+# en DDC/CI.
+#
+# S n'a d'abord connu que la seconde voie, ecrite le 2026-08-26 pour un mini-PC
+# et son ecran LG. Sur l'ASUS Vivo AIO, ddcutil repond « Invalid display » a la
+# dalle integree : l'etoile Luminosite n'etait plus dans la barre du tout (releve
+# le 2026-12-14). La dalle passe maintenant en premier.
+
+_RETRO_RACINE = "/sys/class/backlight"
+# L'ordre de preference que documente le noyau pour plusieurs interfaces d'un
+# meme ecran.
+_RETRO_TYPES = {"firmware": 0, "platform": 1, "raw": 2}
+
+
+def _retroeclairage():
+    """(nom, valeur brute, maximum) de la dalle integree, ou None."""
+    if not _outil("busctl"):
+        return None
+    try:
+        noms = os.listdir(_RETRO_RACINE)
+    except OSError:
+        return None
+    trouves = []
+    for nom in noms:
+        dossier = os.path.join(_RETRO_RACINE, nom)
+        try:
+            with open(os.path.join(dossier, "brightness")) as f:
+                brut = int(f.read())
+            with open(os.path.join(dossier, "max_brightness")) as f:
+                maxi = int(f.read())
+            with open(os.path.join(dossier, "type")) as f:
+                genre = f.read().strip()
+        except (OSError, ValueError):
+            continue
+        if maxi > 0:
+            trouves.append((_RETRO_TYPES.get(genre, 3), nom, brut, maxi))
+    if not trouves:
+        return None
+    return min(trouves)[1:]
+
+
+def _luminosite():
+    dalle = _retroeclairage()
+    if dalle is None:
+        return _ddc(10)
+    _, brut, maxi = dalle
+    return {"valeur": int(round(brut * 100 / maxi)), "max": 100}
+
 
 def _ddc(code_vcp):
     if not _outil("ddcutil"):
@@ -358,6 +402,24 @@ def _regler_ddc(code_vcp, valeur):
     code, sortie = _lire(["ddcutil", "setvcp", str(code_vcp), str(valeur)], delai=12)
     _oublier("luminosite")
     return (code == 0), (sortie.strip().splitlines()[-1][:120] if code and sortie
+                         else "%d %%" % valeur)
+
+
+def _regler_luminosite(valeur):
+    dalle = _retroeclairage()
+    if dalle is None:
+        return _regler_ddc(10, valeur)
+    nom, _, maxi = dalle
+    valeur = max(PLANCHER_ECRAN, min(100, int(valeur)))
+    # /sys n'est inscriptible que par root ; logind ecrit pour le compte de la
+    # session active, sans mot de passe.
+    code, sortie = _lire(
+        ["busctl", "call", "org.freedesktop.login1",
+         "/org/freedesktop/login1/session/auto",
+         "org.freedesktop.login1.Session", "SetBrightness", "ssu",
+         "backlight", nom, str(max(1, round(maxi * valeur / 100)))])
+    _oublier("luminosite")
+    return (code == 0), (sortie.strip()[:120] if code and sortie
                          else "%d %%" % valeur)
 
 
@@ -1008,7 +1070,7 @@ def _prechauffer():
     par l'appel sequentiel normal — plus lent, jamais faux.
     """
     groupes = (
-        (("luminosite", lambda: _ddc(10)),),
+        (("luminosite", _luminosite),),
         (("egaliseur", _egaliseur),),
         (("materiel", _materiel), ("wifi", _wifi)),
         (("mode-jeu", _mode_jeu),),
@@ -1066,7 +1128,7 @@ def rapides():
                        "ico": "i-video", "type": "bascule",
                        "actif": wc["actif"], "detail": detail})
 
-    lum = _cache("luminosite", lambda: _ddc(10))
+    lum = _cache("luminosite", _luminosite)
     if lum is not None:
         sortie.append({"cle": "luminosite", "nom": "Luminosite", "ico": "i-ecran",
                        "type": "glissiere", "valeur": lum["valeur"],
@@ -1166,7 +1228,7 @@ def regler(cle, valeur):
     if cle == "webcam":
         return _basculer_webcam(bool(valeur))
     if cle == "luminosite":
-        return _regler_ddc(10, valeur)
+        return _regler_luminosite(valeur)
     if cle == "wifi":
         return _basculer_wifi(bool(valeur))
     if cle == "bluetooth":

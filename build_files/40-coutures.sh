@@ -736,6 +736,13 @@ test -s /usr/share/applications/s-sauvegarder.desktop \
     || { echo "ECHEC : le lanceur « S — Sauvegarder » a disparu." >&2; exit 1; }
 echo "  s-sauvegarder : filet pour reglages/ciel/lanceurs, sur le grand disque si branche"
 
+# --- La luminosite a ses deux voies ----------------------------------------
+# ddcutil seul ne regle pas la dalle d'un tout-en-un ou d'un portable : sans la
+# voie du retroeclairage, l'etoile disparait de la barre sans un mot.
+grep -qF 'SetBrightness' /usr/lib/s/reglages.py \
+    || { echo "ECHEC : reglages.py ne regle plus la dalle integree (retroeclairage)." >&2; exit 1; }
+echo "  luminosite : retroeclairage pour la dalle integree, ddcutil sinon"
+
 # --- Le lecteur video, et plus de lecteur IPTV -----------------------------
 # Le lecteur IPTV de S (s-iptv) est RETIRE le 2026-12-12, a la demande de
 # l'utilisateur (« enleve l'iptv »). VLC reste : c'est le seul lecteur video

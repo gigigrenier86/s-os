@@ -8,6 +8,57 @@ Interface en français.
 
 ---
 
+## 2026-12-14 — S réinstallé à neuf après Kali, clavier remis, et la boucle USB suit un hub
+
+*Demandes : « impr'gne toi du projet pour [etre 'a jour », puis « oui, v/rifie aussi ce probleme de port usb, je suis sur une machine totalement diff/rente avec moin de RAM ». Heures locales (EST).*
+
+**Cette section dépasse tout ce qui suit pour les disques, le dossier personnel et les réglages de la machine.**
+
+**Le disque (ST1000LM035), relevé :**
+
+| Partition | Taille | Contenu |
+|---|---|---|
+| sda1-sda3 | | BIOS-boot, `EFI-S`, `S-boot` |
+| sda4 | 186,3 Go | **Kali 2026.4**, au début de l'ancienne racine de S |
+| sda5 | 279 Go | `DONNEES` |
+| sda6 | 313,7 Go | **nouvelle racine de S** |
+| fin de disque | 150 Go | non alloués |
+
+- L'installateur de Kali a **redimensionné** `S-racine` à 200 Go (journal de partman, copié dans `~/Documents/diag-s-os.txt`), et non pris l'espace libre comme la section du 13 le demandait. La partition porte un système de fichiers neuf (UUID `ffa3ea4c…`, l'ancienne racine était `a78a9dc1…`) : l'ancien S est **très probablement écrasé**.
+- S a été réinstallé le 14, image `44.20261213.9b9b50b`. La méthode d'installation n'est pas établie (aucun journal d'Anaconda ; aucune langue ni clavier posés).
+- **Aucune copie de l'ancien dossier personnel** dans le nouveau, sur la Seagate 5 To ni sur `DONNEES`. Non regardés : `/home/ghis` de Kali (accès refusé), le disque Windows, GitHub. Manquent à ce titre : `~/Projets/PcBoost` et ses changements non commités, le Windows de S et ses jeux, les données Android, la mémoire de Claude Code.
+
+**Ce qui manquait sur le compte neuf :**
+- langue `C.UTF-8`, fuseau UTC, aucun clavier → frappe en américain. **Corrigé à 17 h 50** (`fr_CA.UTF-8`, `ca`/`multix`, `America/Toronto`). `s-session` écrira `kxkbrc` à la **prochaine connexion** ;
+- **`s-options` a tout raté** à 12 h 24 (Proton, Claude Code, extensions, RetroArch, ARM : « Could not resolve host ») : le Wi-Fi ne s'est connecté qu'à 12 h 27. Le marqueur `options-proposees` était déjà posé, donc la liste ne se représente pas. **Défaut de S, non corrigé** : attendre le réseau et ne marquer qu'après ;
+- Tailscale déconnecté, aucune clé SSH, aucune identité git ;
+- `s-ordre-demarrage` absent ; le micrologiciel démarre `Bazzite` en premier, avec des entrées `kali` et Windows. Le menu GRUB (`custom.cfg`, lisible par root) n'a pas été vu ;
+- le lien `~/.claude/skills` vers le dépôt a disparu : les rôles ne se chargent que depuis le dépôt.
+
+**Ce qui tient, pour la première fois depuis l'image seule :** lecture anticipée 512 Ko, zram 7,6 Go, fichier d'échange actif.
+
+**La boucle USB (`usb2-port2` et `2-3-port4`, « Cannot enable ») suit le hub qui porte le clavier et la souris.** C'est un hub Genesys (`05e3:0610` / `05e3:0626`) sur le port 3 ; `2-3-port4` est son quatrième port, vide.
+
+| Intervalle | Hub | `usb2-port2` | `2-3-port4` |
+|---|---|---|---|
+| 12:22:58 → 12:37:39 | branché | 216 | 216 |
+| 12:37:39 → 12:46:08 | **absent** | **0** | **0** |
+| 12:46:08 → 17:19:30 | branché | 4050 | 4043 |
+
+Aucune mise en veille entre-temps. Coût processeur négligeable (`usb_hub_wq` : 8 s en 5 h 30) : c'est du bruit au journal, pas une cause de lenteur.
+
+**Mémoire au même moment :** 3,3 Go utilisés sur 7,6, 4,3 disponibles, aucun échange, pression nulle ; VS Code est le plus gros (1,9 Go par sa portée). Relevé **sans** Windows ni Android posés.
+
+**Matériel (relevé à 18 h) :** chaque périphérique PCI utile et chaque interface USB a un pilote (seuls la GNA, le pont LPC et le PMC n'en affichent pas). UHD 620 accéléré (Mesa, VA-API H.264), écran 1920×1080, tactile, webcam, haut-parleurs et micro internes détectés, Wi-Fi connecté, Bluetooth allumé, Ethernet sans câble, `/dev/kvm`, 2 × 4 Go DDR4-2400. **Défaut de S : la barre latérale n'a aucun réglage de luminosité** — `reglages.py` ne connaît que `ddcutil` (écrit pour l'écran externe de la M720q), qui répond « Invalid display » sur la dalle intégrée ; `/sys/class/backlight/intel_backlight` existe. **Corrigé dans le dépôt, pas encore dans l'image** : `reglages.py` règle la dalle intégrée par `logind` (`SetBrightness`, sans mot de passe) et garde `ddcutil` pour les écrans externes ; garde-fou dans `40-coutures.sh` (63 contrôles par motif verts). Éprouvé depuis le dépôt : cas factices (sans dalle, plancher 10 %, priorité `firmware`), puis sur la machine, 100 % → 30 % → 100 %, valeur relue au noyau (2250 puis 7500). La glissière de la barre n'a pas été cliquée. Non essayés : le son, le micro, l'image de la webcam, le toucher.
+
+**Non prouvé :**
+- que débrancher le hub arrête la boucle : c'est une corrélation sur un seul intervalle. L'essai : le retirer, brancher clavier et souris en direct, compter les « Cannot enable » pendant une minute ;
+- pourquoi une erreur sur un port du PC (`usb2-port2`) dépend d'un hub branché sur un autre ; si c'est le hub, son câble ou le PC ;
+- le démarrage précédent (12 h 14) n'avait que 2 « Cannot enable » en 5 minutes, hub présent : la boucle ne s'installe pas toujours ;
+- que Kali voie la même chose (son journal exige root).
+
+---
+
 ## 2026-12-13 — Kali à côté de S : 150 Go libérés sur la Seagate 1 To, et la Seagate 5 To devient la clé d'installation
 
 *Demandes : « on est sur la 1 To là ? », « comment accélérer ce pc, ou si j'implante S sur Kali Linux […] ça se fait ? », puis « j'en ai besoin pour ses outils car je vais suivre un cours de piratage éthique », « oui fais ça », et « elle est branchée, sinon utilise la seagate 5 To ». Heures en UTC, du 12 au 13 décembre.*
