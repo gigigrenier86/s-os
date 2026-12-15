@@ -356,6 +356,27 @@ def fichiers_bureau():
     return [_etoile_fichier(c, True) for c in chemins]
 
 
+# Les outils de Windows : hors de la liste du menu, mais la recherche les trouve.
+OUTILS = frozenset("""accès vocal|actions par clic|analyseur de performances|clavier visuel
+configuration du système|connexion bureau à distance|constellation
+défragmenter et optimiser les lecteurs|diagnostic de mémoire windows|éditeur du registre
+enregistreur d'actions utilisateur|exécuter|gestion de l'ordinateur|gestionnaire des tâches
+idle (python 3.12 64-bit)|informations système|initiateur iscsi
+intel® graphics command center|invite de commandes|lecteur de récupération|loupe
+microsoft edge|moniteur de ressources|narrateur|nettoyage de disque|observateur d'événements
+outils windows|panneau de configuration
+pare-feu windows defender avec fonctions avancées de sécurité|planificateur de tâches
+prise en main|python 3.12 (64-bit)|quitter constellation|sauvegarde windows|services
+services de composants|sources de données odbc (32 bits)|sources de données odbc (64 bits)
+sous-titres en direct|table des caractères|windows media player legacy|windows powershell 5.1
+windows powershell 5.1 (x86)|windows powershell ise 5.1|windows powershell ise 5.1 (x86)
+windows subsystem for android™|wsl|wsl settings""".replace("\n", "|").split("|"))
+
+
+def outil_de_windows(nom):
+    return nom.lower().replace("’", "'") in OUTILS
+
+
 def composer_etoiles():
     apps = inventaire()
     usage = charger_usage()
@@ -375,7 +396,8 @@ def composer_etoiles():
         etoiles.append({"id": a["id"], "nom": a["nom"], "src": a["src"], "ico": a["ico"],
                         "ep": 1 if compte else 0, "epingle": 1 if a["id"] in epingles else 0,
                         "img": _url(a["img"]), "txt": a["txt"], "compte": compte,
-                        "badge": badges.get(a["id"], 0), "wmclass": a["wmclass"]})
+                        "badge": badges.get(a["id"], 0), "wmclass": a["wmclass"],
+                        "outil": outil_de_windows(a["nom"])})
     return {"etoiles": etoiles, "usage": usage, "placees": charger_placees(),
             "epingles": [e for e in epingles if e in apps or e in presents],
             "fichiers": fichiers}

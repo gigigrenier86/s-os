@@ -60,6 +60,16 @@ garde). Pas à l'extinction : le démarrage suivant ne doit pas les montrer.
 
 Explorer reste en dessous : il lance les applications du Store, Android et Linux.
 
+## Son, lumière et menu
+
+Le panneau a deux curseurs (`materiel.py`, sans droits d'administrateur) : le
+volume de la sortie par défaut, dont le petit haut-parleur coupe le son, et la
+luminosité de la dalle intégrée, jamais sous 10 %. Un écran externe n'est pas
+réglé.
+
+La liste du menu ne montre pas les outils de Windows (liste `OUTILS` de
+`noyau.py`) ; la recherche les trouve toujours.
+
 ## Les fichiers
 
 | Fichier | Rôle |
@@ -68,14 +78,15 @@ Explorer reste en dessous : il lance les applications du Store, Android et Linux
 | `noyau.py` | programmes, icônes, bureau, gestes de fichiers |
 | `fenetres.py`, `win32.py` | fenêtres ouvertes et appels à Windows |
 | `reglages.py`, `notifications.py` | réglages rapides ; notifications laissées à Windows |
+| `materiel.py` | son et luminosité |
 | `inventaire.ps1` | la liste du menu Démarrer |
 
 Journal : `%LOCALAPPDATA%\S\constellation\journal.log`.
 
 ## Pas encore porté
 
-Notifications de S, mise en veille des applications, curseurs de son et de
-luminosité, fichiers récents, dépôt de fichiers vers Linux et Android.
+Notifications de S, mise en veille des applications, fichiers récents, dépôt de
+fichiers vers Linux et Android.
 
 ## État
 

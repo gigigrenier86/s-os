@@ -46,7 +46,14 @@ def porter(source, cible):
     os.makedirs(cible, exist_ok=True)
     attendus = {"Constellation.qml": [
         ("    visible: true\n    visibility: Window.FullScreen\n", "    visible: false\n"),
-        ("    onScreenChanged: visibility = Window.FullScreen\n", "\n")]}
+        ("    onScreenChanged: visibility = Window.FullScreen\n", "\n"),
+        # Les listes des menus sans les outils de Windows (la recherche les garde).
+        ('if (q === "") return bureau.donnees.etoiles;',
+         'if (q === "") return bureau.donnees.etoiles.filter(function (e) { return !e.outil; });'),
+        ('return bureau.donnees.etoiles.slice().sort(',           # alphabetique()
+         'return bureau.donnees.etoiles.filter(function (e) { return !e.outil; }).sort('),
+        ('var parUsage = bureau.donnees.etoiles.slice().sort(',   # epinglees()
+         'var parUsage = bureau.donnees.etoiles.filter(function (e) { return !e.outil; }).sort(')]}
     for nom in os.listdir(source):
         with open(os.path.join(source, nom), "r", encoding="utf-8") as f:
             texte = f.read()

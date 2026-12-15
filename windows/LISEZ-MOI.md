@@ -15,6 +15,7 @@ Essayé sur un Windows 11 Famille, i7-8550U, 8 Go de RAM, Intel UHD 620.
 | `installer-wsa.ps1` | Enregistre Android, déjà décompressé dans `C:\WSA\app` | admin |
 | `restauration.ps1` | Crée un point de restauration Windows | admin |
 | `deepseek.ps1` | Deuxième avis DeepSeek (clé dans `DEEPSEEK_API_KEY`) | utilisateur |
+| `partage.ps1` | Le dossier commun à Windows, Linux et Android | utilisateur |
 
 Lancement :
 
@@ -37,6 +38,23 @@ Des fichiers téléchargés par le navigateur peuvent être bloqués : `Unblock-
    Windows 11 récents.
 4. **Boutiques** : activer « Developer mode » dans les réglages d'Android, installer F-Droid et Aurora Store
    avec `adb install`, puis désactiver le mode.
+
+## Le dossier commun aux trois mondes
+
+`partage.ps1` (sans droits d'administrateur) crée le dossier, son raccourci sur
+le bureau et le lien Linux ; `-Retirer` les enlève sans toucher aux fichiers.
+
+| Monde | Où |
+|---|---|
+| Windows | `%USERPROFILE%\Partage` |
+| Linux (WSL) | `~/Partage` |
+| Android | dossier « Windows » de l'application Fichiers (`/sdcard/Windows`) |
+
+Android se règle à la main, une fois : réglages d'Android, « Advanced settings »,
+« Experimental features », activer « Share user folders », puis « Change folder »
+et choisir `Partage`. **Sans ce dernier geste, Android voit tout le dossier
+personnel.** Redémarrer Android ensuite. Android ne montre pas les fichiers
+`.exe`.
 
 ## Limites
 

@@ -1,0 +1,120 @@
+# -*- coding: utf-8 -*-
+"""Le son et la luminosite de la machine, sans droits et sans module a installer.
+
+Le son passe par Core Audio (la sortie par defaut), la luminosite par la dalle
+integree (\\\\.\\LCD). Chaque lecture rend None quand le materiel manque : le
+panneau n'affiche alors pas le curseur.
+"""
+
+import ctypes
+import uuid
+from ctypes import wintypes as W
+
+_ole = ctypes.windll.ole32
+
+
+def _guid(texte):
+    return (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(texte).bytes_le)
+
+
+_ENUMERATEUR = _guid("BCDE0395-E52F-467C-8E3D-C4579291692E")
+_I_ENUMERATEUR = _guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
+_I_VOLUME = _guid("5CDF2C82-841E-4546-9722-0CF74078229A")
+
+
+def _methode(objet, rang, *types):
+    """La methode numero « rang » d'une interface COM."""
+    table = ctypes.cast(objet, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+    prototype = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *types)
+    fonction = prototype(table[rang])
+    return lambda *valeurs: fonction(objet, *valeurs)
+
+
+def _relacher(objet):
+    if objet:
+        table = ctypes.cast(objet, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+        ctypes.WINFUNCTYPE(W.ULONG, ctypes.c_void_p)(table[2])(objet)
+
+
+def _avec_la_sortie(geste):
+    """Appelle « geste(volume) » sur la sortie son par defaut. None sans son."""
+    # Appelable depuis n'importe quel fil : le panneau se lit hors de Qt.
+    ouvert = _ole.CoInitializeEx(None, 0) in (0, 1)
+    enumerateur, sortie, volume = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    try:
+        if _ole.CoCreateInstance(_ENUMERATEUR, None, 1, _I_ENUMERATEUR,
+                                 ctypes.byref(enumerateur)) != 0:
+            return None
+        _methode(enumerateur, 4, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)(
+            0, 1, ctypes.byref(sortie))
+        _methode(sortie, 3, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p)(
+            _I_VOLUME, 1, None, ctypes.byref(volume))
+        return geste(volume)
+    except OSError:
+        return None
+    finally:
+        for objet in (volume, sortie, enumerateur):
+            _relacher(objet)
+        if ouvert:
+            _ole.CoUninitialize()
+
+
+def volume():
+    """(pourcentage, muet) de la sortie par defaut, ou None."""
+    def lire(v):
+        niveau, muet = ctypes.c_float(), W.BOOL()
+        _methode(v, 9, ctypes.POINTER(ctypes.c_float))(ctypes.byref(niveau))
+        _methode(v, 15, ctypes.POINTER(W.BOOL))(ctypes.byref(muet))
+        return round(niveau.value * 100), bool(muet.value)
+    return _avec_la_sortie(lire)
+
+
+def regler_volume(pourcent):
+    valeur = max(0, min(100, int(pourcent))) / 100.0
+
+    def ecrire(v):
+        _methode(v, 7, ctypes.c_float, ctypes.c_void_p)(valeur, None)
+        return True
+    return bool(_avec_la_sortie(ecrire))
+
+
+def couper_le_son(oui):
+    def ecrire(v):
+        _methode(v, 14, W.BOOL, ctypes.c_void_p)(oui, None)
+        return True
+    return bool(_avec_la_sortie(ecrire))
+
+
+_k = ctypes.WinDLL("kernel32", use_last_error=True)
+_k.CreateFileW.restype = W.HANDLE
+_k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
+_k.DeviceIoControl.argtypes = [W.HANDLE, W.DWORD, ctypes.c_void_p, W.DWORD, ctypes.c_void_p,
+                               W.DWORD, ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+_k.CloseHandle.argtypes = [W.HANDLE]
+
+_LIRE, _ECRIRE = 0x230498, 0x23049C
+
+
+def _dalle(code, entree=None, sortie=None):
+    poignee = _k.CreateFileW(r"\\.\LCD", 0xC0000000, 3, None, 3, 0, None)
+    if poignee in (None, W.HANDLE(-1).value):
+        return False
+    try:
+        rendu = W.DWORD()
+        return bool(_k.DeviceIoControl(
+            poignee, code, entree, ctypes.sizeof(entree) if entree else 0,
+            sortie, ctypes.sizeof(sortie) if sortie else 0, ctypes.byref(rendu), None))
+    finally:
+        _k.CloseHandle(poignee)
+
+
+def luminosite():
+    """Le pourcentage de la dalle integree (celui du secteur), ou None."""
+    lu = (ctypes.c_ubyte * 3)()                 # regle, secteur, batterie
+    return lu[1] if _dalle(_LIRE, sortie=lu) else None
+
+
+def regler_luminosite(pourcent):
+    # Jamais sous 10 % : un ecran noir cacherait le curseur qui le rallume.
+    valeur = max(10, min(100, int(pourcent)))
+    return _dalle(_ECRIRE, entree=(ctypes.c_ubyte * 3)(3, valeur, valeur))
