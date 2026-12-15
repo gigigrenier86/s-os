@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -644,8 +645,151 @@ def pouls_systeme():
     return {"charge": charge, "reseau": 0.0}
 
 
+def _chaine_du_raccourci(octets, decalage, en_unicode):
+    """Une chaine terminee par zero, dans un .lnk."""
+    if decalage <= 0 or decalage >= len(octets):
+        return ""
+    if en_unicode:
+        fin = decalage
+        while fin + 1 < len(octets) and octets[fin:fin + 2] != b"\0\0":
+            fin += 2
+        return octets[decalage:fin].decode("utf-16-le", "replace")
+    fin = octets.find(b"\0", decalage)
+    brut = octets[decalage:fin if fin >= 0 else len(octets)]
+    try:
+        return brut.decode("mbcs")
+    except UnicodeDecodeError:
+        return brut.decode("latin-1")
+
+
+def _cible_du_raccourci(chemin):
+    """Ce que vise un .lnk, lu dans le fichier (format MS-SHLLINK) sans rien lancer.
+
+    On lit le « LinkInfo » : le chemin local que Windows y ecrit pour tout
+    fichier d'un disque. Un raccourci qui n'en a pas (reseau, appareil, element
+    virtuel) rend une chaine vide — on ne le montre pas plutot que de deviner.
+    """
+    try:
+        with open(chemin, "rb") as f:
+            d = f.read(65536)
+    except OSError:
+        return ""
+    try:
+        if len(d) < 76 or struct.unpack_from("<I", d, 0)[0] != 0x4C:
+            return ""
+        drapeaux = struct.unpack_from("<I", d, 20)[0]
+        pos = 76
+        if drapeaux & 1:                                   # liste d'identifiants
+            pos += 2 + struct.unpack_from("<H", d, pos)[0]
+        if not drapeaux & 2:                               # pas de « LinkInfo »
+            return ""
+        taille, entete, fanions, _, base, _, suffixe = struct.unpack_from("<7I", d, pos)
+        if not fanions & 1:                                # pas un chemin local
+            return ""
+        info = d[pos:pos + taille]
+        base_u = suffixe_u = 0
+        if entete >= 0x24:
+            base_u, suffixe_u = struct.unpack_from("<2I", info, 28)
+        cible = (_chaine_du_raccourci(info, base_u, True) if base_u
+                 else _chaine_du_raccourci(info, base, False))
+        reste = (_chaine_du_raccourci(info, suffixe_u, True) if suffixe_u
+                 else _chaine_du_raccourci(info, suffixe, False))
+        return os.path.join(cible, reste) if cible and reste else cible
+    except struct.error:
+        return ""
+
+
+def _il_y_a(epoque):
+    """« il y a 5 min », « hier », « 12 oct. »."""
+    secondes = time.time() - epoque
+    if secondes < 60:
+        return "a l'instant"
+    if secondes < 3600:
+        return "il y a %d min" % (secondes // 60)
+    if secondes < 86400:
+        return "il y a %d h" % (secondes // 3600)
+    if secondes < 2 * 86400:
+        return "hier"
+    if secondes < 7 * 86400:
+        return "il y a %d jours" % (secondes // 86400)
+    mois = ["janv.", "fevr.", "mars", "avr.", "mai", "juin", "juil.", "aout",
+            "sept.", "oct.", "nov.", "dec."]
+    local = time.localtime(epoque)
+    return "%d %s" % (local.tm_mday, mois[local.tm_mon - 1])
+
+
+# Les types dont l'icone change d'un fichier a l'autre ; pour les autres, une
+# icone par extension suffit (Windows en montre une par extension).
+_ICONE_PAR_FICHIER = (".exe", ".ico", ".lnk", ".url", ".scr", ".cur", ".ani", "")
+
+
+def _icone_de_recent(chemin, mtime):
+    ext = os.path.splitext(chemin)[1].lower()
+    cle = "%s%d" % (chemin, mtime) if ext in _ICONE_PAR_FICHIER else ext
+    png = os.path.join(ICONES, "recent-" + hashlib.sha1(cle.encode()).hexdigest()[:16] + ".png")
+    try:
+        if not os.path.exists(png):
+            os.makedirs(ICONES, exist_ok=True)
+            if not win32.icone(os.path.normpath(chemin), png):
+                return ""
+        return _url(png)
+    except OSError:
+        return ""
+
+
 def fichiers_recents(nombre=6):
-    return []
+    """Les derniers fichiers ouverts — les « Recommandes » du menu.
+
+    ON NE TIENT AUCUN JOURNAL ICI : Windows range deja un raccourci par fichier
+    ouvert dans « Recent » (la date du raccourci est celle de la derniere
+    ouverture). On les lit du plus recent au plus ancien, jusqu'a en avoir
+    assez. Comme le menu de Windows : des fichiers, pas des dossiers ; un
+    fichier qui n'existe plus n'est pas montre ; un disque reseau non plus
+    (le tester peut bloquer plusieurs secondes).
+    """
+    nombre = max(0, int(nombre))
+    dossier = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Recent")
+    try:
+        raccourcis = [(e.stat().st_mtime, e.path) for e in os.scandir(dossier)
+                      if e.name.lower().endswith(".lnk")]
+    except OSError:
+        return []
+    raccourcis.sort(reverse=True)
+    sortie, vus = [], set()
+    for quand, raccourci in raccourcis:
+        if len(sortie) >= nombre:
+            break
+        cible = _cible_du_raccourci(raccourci)
+        if len(cible) < 4 or cible[1:3] != ":\\":
+            continue
+        if ctypes.windll.kernel32.GetDriveTypeW(cible[:3]) not in (2, 3):
+            continue
+        cle = cible.lower()
+        if cle in vus:
+            continue
+        vus.add(cle)
+        try:
+            etat = os.stat(cible)
+        except OSError:
+            continue
+        if os.path.isdir(cible):
+            continue
+        chemin = cible.replace("\\", "/")
+        sortie.append({
+            "id": "fichier:" + chemin,
+            "nom": os.path.basename(chemin),
+            "src": "fichier",
+            "ico": _glyphe_de(chemin),
+            "ep": 1,
+            "epingle": 0,
+            "img": _icone_de_recent(cible, int(etat.st_mtime)),
+            "txt": chemin,
+            "compte": 0,
+            "chemin": chemin,
+            "dossier": 0,
+            "detail": _il_y_a(quand),
+        })
+    return sortie
 
 
 def images_utilisateur(nombre=10):

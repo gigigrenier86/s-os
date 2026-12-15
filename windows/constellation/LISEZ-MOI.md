@@ -125,12 +125,34 @@ encore inconnu de Windows peut se montrer une fois avant que son bandeau soit
 caché. Pour garder les bandeaux de Windows : créer un fichier vide
 `%LOCALAPPDATA%\S\constellation\bandeaux_windows_visibles`, puis relancer.
 
+## Les fichiers récents
+
+La zone « Recommandé » du menu Démarrer montre les derniers fichiers ouverts,
+avec leur icône et « il y a 18 h ». Constellation ne tient aucun journal : elle
+lit les raccourcis que Windows range déjà dans
+`%APPDATA%\Microsoft\Windows\Recent` (la date du raccourci est celle de la
+dernière ouverture) et en tire le chemin sans rien lancer (`noyau.py`,
+`fichiers_recents`). Un clic ouvre le fichier avec le programme que Windows lui
+associe.
+
+- **Seul le menu du thème « Windows 11 » a cette zone.** Le menu du thème
+  Constellation n'a que les onglets Applications, Dossiers, Réglages et
+  Alimentation, comme dans S.
+- Des fichiers, pas des dossiers (comme le menu de Windows). Un fichier qui
+  n'existe plus n'est pas montré.
+- Pas montrés non plus : les éléments sans chemin de fichier (pages des
+  Paramètres, appareils), les disques réseau (les tester peut bloquer plusieurs
+  secondes) et ce que Windows n'a pas enregistré (si « Afficher les éléments
+  récemment ouverts » est coupé dans les Paramètres, Windows n'y ajoute plus
+  rien). Sans aucun fichier récent, le menu montre les dossiers à la place.
+- L'icône est celle de Windows pour le type de fichier ; pas de miniature d'image.
+
 ## Les fichiers
 
 | Fichier | Rôle |
 |---|---|
 | `constellation.py` | ouverture, adaptation des QML, placement |
-| `noyau.py` | programmes, icônes, bureau, gestes de fichiers |
+| `noyau.py` | programmes, icônes, bureau, fichiers récents, gestes de fichiers |
 | `fenetres.py`, `win32.py` | fenêtres ouvertes et appels à Windows |
 | `reglages.py` | réglages rapides |
 | `notifications.py` | les notifications de Windows, montrées par la bulle de S |
@@ -141,10 +163,6 @@ caché. Pour garder les bandeaux de Windows : créer un fichier vide
 | `inventaire.ps1` | la liste du menu Démarrer |
 
 Journal : `%LOCALAPPDATA%\S\constellation\journal.log`.
-
-## Pas encore porté
-
-Fichiers récents.
 
 ## État
 
