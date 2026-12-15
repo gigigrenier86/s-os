@@ -26,6 +26,28 @@ avant :
 C:\S-outils\constellation\venv\Scripts\python.exe C:\S-outils\constellation\app\habillage.py --retirer
 ```
 
+## Le logo et le démarrage
+
+- **À l'ouverture**, `Eclosion.qml` rassemble des éclats de verre en médaillon de
+  S pendant que le bureau se charge ; un clic l'écarte.
+- **À la connexion**, le médaillon est sous la place du mot de passe, et le flou
+  de Windows est retiré (`connexion.ps1`, réglage de machine : une autorisation
+  est demandée ; les Paramètres disent alors l'écran « géré par votre
+  organisation »). L'image posée pour le compte seul ne se voyait pas après un
+  démarrage à froid. Windows n'anime pas cet écran.
+- L'animation attend que « Bienvenue » ait découvert le bureau.
+- **Raccourcis et icône** près de l'horloge portent le même médaillon.
+- **Démarrage allégé** (`demarrage.py`) : OneDrive part 90 secondes après le
+  bureau au lieu de démarrer avec Windows ; le lancement d'office d'Edge et le
+  panneau graphique Intel sont coupés. Tout se réactive dans le Gestionnaire des
+  tâches, ou par `habillage.py --retirer`.
+
+## S-Web et Vivaldi
+
+Toutes les 30 s, `vivaldi.py` retire le raccourci « Vivaldi » du bureau s'il
+revient (il est mis de côté dans le dossier d'état) et repose le S au menu
+Démarrer. Rien ne bouge si S-Web n'est pas installé.
+
 ## Quitter, barre et icônes de Windows
 
 La barre des tâches et les icônes du bureau sont cachées tant que Constellation

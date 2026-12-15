@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """Ce qui se voit de Windows avant que Constellation soit la.
 
-    python habillage.py             le ciel de S en fond d'ecran et a la
-                                    connexion, et le demarrage sans attente
+    python habillage.py             le ciel de S en fond d'ecran, avec le logo
+                                    a la connexion, et le demarrage allege
     python habillage.py --retirer   tout remettre comme avant
 
-La barre et les icones du bureau sont l'affaire de barre_windows.py.
+La barre et les icones du bureau sont l'affaire de barre_windows.py, les
+programmes du demarrage celle de demarrage.py. L'ecran d'avant la connexion
+(connexion.ps1) vaut pour toute la machine : Windows demande une autorisation.
 """
 
 import ctypes
@@ -20,10 +22,12 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 
 import barre_windows  # noqa: E402
+import demarrage  # noqa: E402
 
 ETAT = os.path.join(os.environ["LOCALAPPDATA"], "S", "constellation")
 ORIGINE = os.path.join(ETAT, "habillage_d_origine.json")
 FOND = os.path.join(ETAT, "fond.png")
+CONNEXION = os.path.join(ETAT, "connexion.png")
 BUREAU = r"Control Panel\Desktop"
 # Windows retient les programmes du demarrage une dizaine de secondes.
 ATTENTE = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize"
@@ -40,6 +44,32 @@ def _lire(cle, nom):
 
 def _poser_fond(chemin):
     ctypes.windll.user32.SystemParametersInfoW(20, 0, chemin, 3)     # SPI_SETDESKWALLPAPER
+
+
+def composer_la_connexion(ciel):
+    """Le meme ciel, avec le medaillon sous la place du mot de passe."""
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter, QRadialGradient
+
+    import logo
+
+    medaillon = QImage(logo.preparer(ETAT)[0])
+    image = ciel.copy()
+    cote = image.height() * 0.19
+    centre = QPointF(image.width() / 2, image.height() * 0.82)
+    halo = QRadialGradient(centre, cote * 1.1)
+    halo.setColorAt(0.0, QColor(140, 225, 210, 90))
+    halo.setColorAt(0.5, QColor(140, 225, 210, 40))
+    halo.setColorAt(1.0, QColor(140, 225, 210, 0))
+    p = QPainter(image)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    p.setPen(Qt.NoPen)
+    p.setBrush(halo)
+    p.drawEllipse(centre, cote * 1.1, cote * 1.1)
+    p.drawImage(QRectF(centre.x() - cote / 2, centre.y() - cote / 2, cote, cote), medaillon)
+    p.end()
+    return image.save(CONNEXION, "PNG")
 
 
 def peindre_le_ciel():
@@ -65,7 +95,8 @@ def peindre_le_ciel():
 
     def photographier():
         image = vue.grabWindow()
-        reussi.append(not image.isNull() and image.save(FOND, "PNG"))
+        reussi.append(not image.isNull() and image.save(FOND, "PNG")
+                      and composer_la_connexion(image))
         app.quit()
 
     QTimer.singleShot(2500, photographier)
@@ -74,25 +105,37 @@ def peindre_le_ciel():
     return bool(reussi and reussi[0])
 
 
-def _ecran_de_connexion(*arguments):
+def _script(nom, *arguments):
     subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File",
-                    os.path.join(ICI, "ecran.ps1")] + list(arguments), timeout=90)
+                    os.path.join(ICI, nom)] + list(arguments), timeout=240)
+
+
+def _ecran_de_connexion(*arguments):
+    """Celui du compte (verrouillage), puis celui d'avant la connexion."""
+    _script("ecran.ps1", *arguments)
+    _script("connexion.ps1", *arguments)
 
 
 def habiller():
     os.makedirs(ETAT, exist_ok=True)
-    if not os.path.exists(ORIGINE):
-        with open(ORIGINE, "w", encoding="utf-8") as f:
-            json.dump({"fond": _lire(BUREAU, "WallPaper"),
-                       "attente": {n: _lire(ATTENTE, n) for n in VALEURS}}, f)
+    origine = {}
+    if os.path.exists(ORIGINE):
+        with open(ORIGINE, encoding="utf-8") as f:
+            origine = json.load(f)
+    if "fond" not in origine:
+        origine["fond"] = _lire(BUREAU, "WallPaper")
+        origine["attente"] = {n: _lire(ATTENTE, n) for n in VALEURS}
     if not peindre_le_ciel():
         raise SystemExit("le ciel n'a pas pu etre peint")
+    demarrage.alleger(origine)
+    with open(ORIGINE, "w", encoding="utf-8") as f:
+        json.dump(origine, f)
     _poser_fond(FOND)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, ATTENTE) as k:
         for nom in VALEURS:
             winreg.SetValueEx(k, nom, 0, winreg.REG_DWORD, 0)
-    print("fond : le ciel de S ; demarrage : sans attente", flush=True)
-    _ecran_de_connexion("-Image", FOND)
+    print("fond : le ciel de S ; demarrage : allege", flush=True)
+    _ecran_de_connexion("-Image", CONNEXION)
 
 
 def retirer():
@@ -111,6 +154,7 @@ def retirer():
             origine = json.load(f)
     except (OSError, ValueError):
         return
+    demarrage.rendre(origine)
     _poser_fond(origine["fond"] or "")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, ATTENTE) as k:
         for nom, valeur in origine["attente"].items():

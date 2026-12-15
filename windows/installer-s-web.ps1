@@ -63,6 +63,11 @@ try {
     $s.Description = 'Navigateur de S'
     $s.Save()
   }
+  # Les raccourcis de Vivaldi portent aussi le S. Sa mise a jour peut les
+  # refaire : relancer ce script les remet.
+  foreach ($lnk in "$([Environment]::GetFolderPath('Desktop'))\Vivaldi.lnk", "$([Environment]::GetFolderPath('Programs'))\Vivaldi.lnk") {
+    if (Test-Path $lnk) { $s = $shell.CreateShortcut($lnk); $s.IconLocation = "$ico,0"; $s.Save() }
+  }
   Write-Log 'RACCOURCIS crees'
 
   # 5. Sauvegarde horaire des favoris, seulement s'ils ont change

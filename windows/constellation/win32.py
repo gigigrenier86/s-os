@@ -157,6 +157,19 @@ def forcer(hwnd):
         CloseHandle(h)
 
 
+def bureau_visible():
+    """Faux tant que l'ecran de connexion ou « Bienvenue » couvre le bureau."""
+    u = ctypes.windll.user32
+    u.OpenInputDesktop.restype = ctypes.c_void_p
+    bureau = u.OpenInputDesktop(0, False, 1)             # DESKTOP_READOBJECTS
+    if not bureau:
+        return False
+    nom = ctypes.create_unicode_buffer(64)
+    lu = u.GetUserObjectInformationW(ctypes.c_void_p(bureau), 2, nom, ctypes.sizeof(nom), None)
+    u.CloseDesktop(ctypes.c_void_p(bureau))
+    return bool(lu) and nom.value == "Default"
+
+
 def plein_ecran():
     """Vrai si la fenetre au premier plan couvre tout l'ecran (un jeu, un film)."""
     h = GetForegroundWindow()

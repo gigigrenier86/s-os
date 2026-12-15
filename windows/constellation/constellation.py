@@ -12,6 +12,7 @@ telle quelle par-dessus un noyau ecrit pour Windows.
 import ctypes
 import importlib.machinery
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -22,6 +23,8 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 
 import barre_windows  # noqa: E402
+import demarrage  # noqa: E402
+import vivaldi  # noqa: E402
 
 
 def _source(*chemins):
@@ -94,13 +97,47 @@ def main():
     depart = time.monotonic()
     os.environ["QML_DISK_CACHE"] = "none"
 
-    from PySide6.QtCore import QObject, QRect, QTimer, QUrl, Signal, Slot, qInstallMessageHandler
-    from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
-    from PySide6.QtQml import QQmlApplicationEngine
+    from PySide6.QtCore import (QMetaObject, QObject, QRect, QTimer, QUrl, Signal, Slot,
+                                qInstallMessageHandler)
+    from PySide6.QtGui import QAction, QIcon, QPainter
+    from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, QQmlEngine
     from PySide6.QtQuick import QQuickWindow  # noqa: F401  (donne grabWindow)
     from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
     qInstallMessageHandler(lambda genre, contexte, texte: print("qt :", texte, file=journal))
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("Constellation")
+    app.setQuitOnLastWindowClosed(False)
+
+    # L'ouverture animee du logo, posee avant tout le reste.
+    eclosion, rideau, logo_png = None, [], None
+    try:
+        import logo
+        logo_png, logo_ico = logo.preparer(etat)
+        app.setWindowIcon(QIcon(logo_ico))
+        ciel = os.path.join(etat, "fond.png")
+        taille = app.primaryScreen().geometry()
+        moteur_du_rideau = QQmlEngine()
+        piece = QQmlComponent(moteur_du_rideau,
+                              QUrl.fromLocalFile(os.path.join(ICI, "Eclosion.qml")))
+        import win32 as fenetrage
+        deja_visible = fenetrage.bureau_visible()
+        print("bureau visible a l'ouverture :", deja_visible)
+        eclosion = piece.createWithInitialProperties({
+            "width": taille.width(), "height": taille.height(), "lancee": deja_visible,
+            "logo": QUrl.fromLocalFile(logo_png),
+            "ciel": QUrl.fromLocalFile(ciel) if os.path.exists(ciel) else QUrl()})
+        rideau += [moteur_du_rideau, piece]
+        if eclosion is None:
+            print("eclosion :", piece.errorString())
+        debut = time.monotonic()
+        while time.monotonic() - debut < 0.25:      # qu'elle soit a l'ecran
+            app.processEvents()
+            time.sleep(0.005)
+    except Exception as erreur:                     # le bureau s'ouvre sans elle
+        print("eclosion :", erreur)
+    debut_du_rideau = time.monotonic()
 
     import noyau
     import reglages
@@ -144,10 +181,6 @@ def main():
                 None, "Choisir un fond d'ecran", noyau.dossier_xdg("XDG_PICTURES_DIR", "~"),
                 "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
             self.imageChoisie.emit(chemin)
-
-    app = QApplication(sys.argv)
-    app.setApplicationName("Constellation")
-    app.setQuitOnLastWindowClosed(False)
 
     qml = os.path.join(etat, "qml")
     porter(QML_DE_S, qml)
@@ -263,21 +296,7 @@ def main():
 
     # L'icone pres de l'horloge, visible quand la barre de Windows l'est. Sinon :
     # la tuile « Quitter » des reglages, ou le raccourci du menu Demarrer.
-    dessin = QPixmap(64, 64)
-    dessin.fill(QColor(0, 0, 0, 0))
-    peintre = QPainter(dessin)
-    peintre.setRenderHint(QPainter.Antialiasing)
-    peintre.setBrush(QColor("#1b1f33"))
-    peintre.setPen(QColor("#4ea1ff"))
-    peintre.drawEllipse(3, 3, 58, 58)
-    police = peintre.font()
-    police.setPixelSize(38)
-    police.setBold(True)
-    peintre.setFont(police)
-    peintre.setPen(QColor("white"))
-    peintre.drawText(dessin.rect(), 0x84, "S")
-    peintre.end()
-    plateau = QSystemTrayIcon(QIcon(dessin))
+    plateau = QSystemTrayIcon(QIcon(logo_png) if logo_png else QIcon())
     menu = QMenu()
     quitter = QAction("Quitter Constellation", menu)
     quitter.triggered.connect(app.quit)
@@ -304,6 +323,45 @@ def main():
     veille.start(1000)
 
     print("ouverte en %.1f s ; echelle %.2f" % (time.monotonic() - depart, echelle))
+    guet = QTimer()
+
+    def lever_le_rideau(depuis):
+        # Le temps de voir le logo entier, puis le rideau se leve.
+        reste = max(0.0, 2.2 - (time.monotonic() - depuis))
+        QTimer.singleShot(int(reste * 1000),
+                          lambda: QMetaObject.invokeMethod(eclosion, "partir"))
+
+    def guetter_le_bureau():
+        if not win32.bureau_visible() and time.monotonic() - depart < 30:
+            return
+        guet.stop()
+        print("bureau visible apres %.1f s" % (time.monotonic() - depart))
+        eclosion.raise_()
+        eclosion.setProperty("lancee", True)
+        lever_le_rideau(time.monotonic())
+
+    if eclosion is not None:
+        eclosion.raise_()
+        if eclosion.property("lancee"):
+            lever_le_rideau(debut_du_rideau)
+        else:
+            guet.timeout.connect(guetter_le_bureau)
+            guet.start(100)
+
+    def lancer_ce_qui_attendait():
+        try:
+            with open(os.path.join(etat, "habillage_d_origine.json"), encoding="utf-8") as f:
+                origine = json.load(f)
+        except (OSError, ValueError):
+            return
+        if demarrage.lancer_differe(origine):
+            print("OneDrive lance apres le bureau")
+
+    QTimer.singleShot(90000, lancer_ce_qui_attendait)
+
+    rangement = QTimer()
+    rangement.timeout.connect(lambda: vivaldi.ranger(noyau.dossier_bureau(), etat))
+    rangement.start(30000)
     QTimer.singleShot(3000, lambda: print(
         "apres 3 s : barre de Windows visible :", barre_windows.visible(),
         "; zone de travail", win32.zone_de_travail()))
