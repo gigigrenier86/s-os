@@ -1,3 +1,4 @@
+param([string]$Nom = 'S - apres installation Android')
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $PSScriptRoot 'restauration.log'
 "Debut $(Get-Date)" | Out-File $log -Encoding utf8
@@ -5,7 +6,7 @@ function Write-Log($text) { $text | Out-File $log -Append -Encoding utf8; Write-
 try {
   Enable-ComputerRestore -Drive 'C:\'
   Write-Log 'PROTECTION du systeme activee sur C:'
-  $name = 'S - apres installation Android'
+  $name = $Nom
   # Limite de 24 h levee le temps de la creation, puis remise comme avant
   $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
   $value = 'SystemRestorePointCreationFrequency'
