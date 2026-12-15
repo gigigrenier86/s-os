@@ -100,7 +100,7 @@ def epingler(ident, oui):
 
 
 THEMES = ("constellation", "windows", "android", "arcade")
-REGLAGES_DEFAUT = {"fond": "nebuleuse", "noms": False, "veille": "non", "theme": "constellation",
+REGLAGES_DEFAUT = {"fond": "nebuleuse", "noms": False, "veille": "geler", "theme": "constellation",
                    "fond_windows": "floraison", "fond_android": "formes",
                    "sombre_windows": False, "sombre_android": False,
                    "accent_windows": "", "graine_android": "",

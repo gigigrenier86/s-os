@@ -85,6 +85,21 @@ barre s'ouvre avec ce programme (`glisser.py`) :
 Lâchée en bas de l'écran hors d'une icône, l'étoile s'épingle, comme dans S. Un
 seul fichier à la fois.
 
+## La veille des fenêtres
+
+Un programme dont **toutes** les fenêtres sont rangées depuis 3 secondes est
+suspendu (`veille.py`, le geste du Gestionnaire des tâches) et repart
+instantanément quand une fenêtre revient (tuile, Alt+Tab). Actif par défaut ;
+le menu d'une tuile permet de le couper.
+
+Jamais suspendus : ce qui vit dans le dossier de Windows, Claude, Python, les
+terminaux, WSL, WSLg et Android, un programme dont un son sort, et un programme
+qui a lancé autre chose que ses propres aides.
+
+La liste des programmes suspendus est écrite dans `gelees.json` (avec leur heure
+de naissance) : si Constellation est tuée net, la session suivante relâche tout
+au démarrage.
+
 ## Les fichiers
 
 | Fichier | Rôle |
@@ -95,13 +110,14 @@ seul fichier à la fois.
 | `reglages.py`, `notifications.py` | réglages rapides ; notifications laissées à Windows |
 | `materiel.py` | son et luminosité |
 | `glisser.py` | fichier glissé sur une icône |
+| `veille.py` | suspension des programmes rangés |
 | `inventaire.ps1` | la liste du menu Démarrer |
 
 Journal : `%LOCALAPPDATA%\S\constellation\journal.log`.
 
 ## Pas encore porté
 
-Notifications de S, mise en veille des applications, fichiers récents.
+Notifications de S, fichiers récents.
 
 ## État
 

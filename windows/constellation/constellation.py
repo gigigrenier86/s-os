@@ -311,6 +311,7 @@ def main():
         print("zone", zone.getRect(), "; barre de Windows cachee :", cacher_la_barre())
 
     def fin():
+        fen.fin()
         retirer_la_reservation()
         barre_windows.rendre(memoire_barre)
 

@@ -85,6 +85,54 @@ def couper_le_son(oui):
     return bool(_avec_la_sortie(ecrire))
 
 
+_I_SESSIONS = guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
+_I_SESSION2 = guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
+
+
+def programmes_qui_jouent():
+    """Les numeros de processus dont un son sort en ce moment, ou None si on
+    ne sait pas (pas de sortie son, ou lecture refusee)."""
+    ouvert = _ole.CoInitializeEx(None, 0) in (0, 1)
+    enumerateur, sortie = ctypes.c_void_p(), ctypes.c_void_p()
+    gerant, liste = ctypes.c_void_p(), ctypes.c_void_p()
+    jouent = set()
+    try:
+        if _ole.CoCreateInstance(_ENUMERATEUR, None, 1, _I_ENUMERATEUR,
+                                 ctypes.byref(enumerateur)) != 0:
+            return None
+        methode(enumerateur, 4, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)(
+            0, 1, ctypes.byref(sortie))
+        methode(sortie, 3, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p)(
+            _I_SESSIONS, 23, None, ctypes.byref(gerant))
+        methode(gerant, 5, ctypes.c_void_p)(ctypes.byref(liste))
+        combien = ctypes.c_int()
+        methode(liste, 3, ctypes.POINTER(ctypes.c_int))(ctypes.byref(combien))
+        for i in range(combien.value):
+            session, session2 = ctypes.c_void_p(), ctypes.c_void_p()
+            try:
+                methode(liste, 4, ctypes.c_int, ctypes.c_void_p)(i, ctypes.byref(session))
+                methode(session, 0, ctypes.c_void_p, ctypes.c_void_p)(
+                    _I_SESSION2, ctypes.byref(session2))
+                etat, pid = ctypes.c_int(), W.DWORD()
+                methode(session2, 3, ctypes.POINTER(ctypes.c_int))(ctypes.byref(etat))
+                methode(session2, 14, ctypes.POINTER(W.DWORD))(ctypes.byref(pid))
+                if etat.value == 1 and pid.value:
+                    jouent.add(pid.value)
+            except OSError:
+                pass
+            finally:
+                relacher(session2)
+                relacher(session)
+        return jouent
+    except OSError:
+        return None
+    finally:
+        for objet in (liste, gerant, sortie, enumerateur):
+            relacher(objet)
+        if ouvert:
+            _ole.CoUninitialize()
+
+
 _k = ctypes.WinDLL("kernel32", use_last_error=True)
 _k.CreateFileW.restype = W.HANDLE
 _k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]

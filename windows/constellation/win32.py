@@ -123,12 +123,14 @@ def fenetres():
             return True
         exe, aumid = _processus(pid)
         # Les applications du Store vivent dans ApplicationFrameHost : leur
-        # identite est celle de la fenetre fille.
+        # identite est celle de la fenetre fille. Leur « pid » reste 0 : ce
+        # processus-la sert toutes ces fenetres, on n'y touche jamais.
         if exe.lower().endswith("applicationframehost.exe"):
+            pid = 0
             fille = FindWindowExW(hwnd, None, "Windows.UI.Core.CoreWindow", None)
             if fille:
                 exe, aumid = _processus(_pid(fille))
-        sortie.append({"hwnd": int(hwnd), "titre": titre, "exe": exe, "aumid": aumid,
+        sortie.append({"hwnd": int(hwnd), "pid": pid, "titre": titre, "exe": exe, "aumid": aumid,
                        "reduite": bool(IsIconic(hwnd)), "active": hwnd == avant})
         return True
 
