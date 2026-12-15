@@ -35,6 +35,8 @@ on:
       # reconstruction le jour ou le fond d'ecran change, et personne ne le
       # verrait avant de regarder l'ecran de connexion d'une machine neuve.
       - 'grimoire/**'
+      # S sur Windows : des scripts PowerShell, aucun COPY ne les emporte.
+      - 'windows/**'
   pull_request:
   schedule:
     # Bazzite publie tous les jours. Sans reconstruction reguliere, l'image de S
