@@ -20,7 +20,7 @@ if (Test-Path "$app\constellation.py") {
 }
 
 New-Item -ItemType Directory -Force "$app\qml", "$app\glyphes" | Out-Null
-Copy-Item "$PSScriptRoot\*.py", "$PSScriptRoot\inventaire.ps1" $app -Force
+Copy-Item "$PSScriptRoot\*.py", "$PSScriptRoot\inventaire.ps1", "$PSScriptRoot\ecran.ps1" $app -Force
 Copy-Item "$depot\files\usr\bin\s-constellation" $app -Force
 Copy-Item "$depot\files\usr\share\s\constellation\qml\*" "$app\qml" -Force
 Copy-Item "$depot\files\usr\share\s\constellation\glyphes\*" "$app\glyphes" -Force
@@ -43,4 +43,8 @@ $r.TargetPath = "$venv\Scripts\pythonw.exe"
 $r.Arguments = "`"$app\constellation.py`" --quitter"
 $r.WorkingDirectory = $app
 $r.Save()
+
+# Bureau principal : rien de Windows ne doit paraitre avant Constellation.
+# Tout remettre : python "$app\habillage.py" --retirer
+if ($Demarrage) { & "$venv\Scripts\python.exe" "$app\habillage.py" }
 Write-Host 'Constellation installee.'

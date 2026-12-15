@@ -14,10 +14,23 @@ powershell -ExecutionPolicy RemoteSigned -File windows\constellation\installer.p
 
 Sans `-Demarrage`, elle ne s'ouvre pas toute seule à l'ouverture de session.
 
-## Quitter et barre de Windows
+## Bureau principal
 
-La barre des tâches de Windows est cachée tant que Constellation tourne, puis
-remise, même après un plantage (`barre_windows.py` monte la garde).
+Avec `-Demarrage`, `habillage.py` met le ciel de S en fond d'écran et sur
+l'écran de connexion du compte (`ecran.ps1`), et supprime l'attente que Windows
+impose aux programmes du démarrage (ce réglage vaut pour tous). Du logo de
+démarrage et des champs de connexion, rien ne change. Tout remettre comme
+avant :
+
+```powershell
+C:\S-outils\constellation\venv\Scripts\python.exe C:\S-outils\constellation\app\habillage.py --retirer
+```
+
+## Quitter, barre et icônes de Windows
+
+La barre des tâches et les icônes du bureau sont cachées tant que Constellation
+tourne, puis remises, même après un plantage (`barre_windows.py` monte la
+garde). Pas à l'extinction : le démarrage suivant ne doit pas les montrer.
 
 - Quitter : bouton rond près de l'heure, dernier cercle ; ou « Quitter
   Constellation » au menu Démarrer.
@@ -45,5 +58,7 @@ luminosité, fichiers récents, dépôt de fichiers vers Linux et Android.
 ## État
 
 Essayé sur une seule machine (i7-8550U, UHD 620, 1920×1080, un écran) : environ
-260 à 320 Mo de mémoire. Ni un redémarrage réel, ni plusieurs écrans, ni une
-mise à l'échelle autre que 100 % n'ont été vérifiés.
+260 à 320 Mo de mémoire. Au premier redémarrage réel, le bureau de Windows
+restait visible 13 s avant Constellation ; l'habillage qui corrige ça n'a pas
+encore été revu à un redémarrage. Ni plusieurs écrans ni une mise à l'échelle
+autre que 100 % n'ont été vérifiés.

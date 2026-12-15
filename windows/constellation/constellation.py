@@ -258,8 +258,6 @@ def main():
         barre_windows.rendre(memoire_barre)
 
     app.aboutToQuit.connect(fin)
-    # Extinction ou deconnexion : le masquage automatique, lui, resterait.
-    app.commitDataRequest.connect(lambda _: barre_windows.rendre(memoire_barre))
     placer_tout()
     fen.relever()
 

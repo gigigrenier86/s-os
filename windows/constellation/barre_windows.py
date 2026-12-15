@@ -53,14 +53,43 @@ def _message(numero, etat=0):
     return shell32.SHAppBarMessage(numero, ctypes.byref(d))
 
 
+def _vue_du_bureau():
+    """La fenetre qui porte les icones : sous Progman, ou sous un WorkerW."""
+    for classe in ("Progman", "WorkerW"):
+        h = None
+        while True:
+            h = user32.FindWindowExW(None, h, classe, None)
+            if not h:
+                break
+            vue = user32.FindWindowExW(h, None, "SHELLDLL_DefView", None)
+            if vue:
+                return vue
+    return None
+
+
+def icones_visibles():
+    vue = _vue_du_bureau()
+    liste = vue and user32.FindWindowExW(vue, None, "SysListView32", None)
+    return bool(liste and user32.IsWindowVisible(liste))
+
+
+def montrer_icones(oui):
+    """« Afficher les icones du Bureau » du clic droit, qu'Explorer retient."""
+    vue = _vue_du_bureau()
+    if vue and icones_visibles() != oui:
+        resultat = ctypes.c_size_t()
+        user32.SendMessageTimeoutW(vue, 0x111, 0x7402, 0, 2, 3000, ctypes.byref(resultat))
+
+
 def cacher(memoire):
-    """Masquage automatique (libere la place) puis fenetre retiree de l'ecran."""
-    # L'etat d'origine ne se note qu'une fois : apres un arret brutal, il ne
-    # faut pas prendre « cachee » pour le reglage de l'utilisateur.
+    """La barre et les icones de Windows s'effacent."""
+    # L'etat d'origine ne se note qu'une fois : apres un arret brutal ou une
+    # extinction, il ne faut pas prendre « cache » pour le reglage d'origine.
     if not os.path.exists(memoire):
-        with open(memoire, "w") as f:
-            f.write(str(_message(4)))                       # ABM_GETSTATE
+        with open(memoire, "w") as f:                       # ABM_GETSTATE
+            f.write("%d %d" % (_message(4), icones_visibles()))
     _message(10, MASQUAGE_AUTOMATIQUE)                      # ABM_SETSTATE
+    montrer_icones(False)
     garder_cachee()
 
 
@@ -72,15 +101,24 @@ def garder_cachee():
 
 
 def rendre(memoire):
-    """Remet la barre comme elle etait. Sans effet si on ne l'a pas cachee."""
+    """Remet la barre et les icones. Sans effet si on ne les a pas cachees.
+
+    Jamais pendant une extinction : Explorer retient les deux reglages, et le
+    demarrage suivant ne doit montrer ni l'une ni les autres.
+    """
+    if user32.GetSystemMetrics(0x2000):                     # SM_SHUTTINGDOWN
+        return
     try:
         with open(memoire) as f:
-            etat = int(f.read())
-    except (OSError, ValueError):
+            mots = f.read().split()
+        etat = int(mots[0])
+        icones = len(mots) < 2 or mots[1] == "1"
+    except (OSError, ValueError, IndexError):
         return
     for h in _barres():
         user32.ShowWindowAsync(h, 8)                        # SW_SHOWNA
     _message(10, etat)
+    montrer_icones(icones)
     try:
         os.remove(memoire)
     except OSError:
