@@ -100,6 +100,31 @@ La liste des programmes suspendus est écrite dans `gelees.json` (avec leur heur
 de naissance) : si Constellation est tuée net, la session suivante relâche tout
 au démarrage.
 
+## Les notifications
+
+La bulle de S (en haut à droite) montre les notifications que Windows reçoit,
+et **disparaît après 3 secondes**, urgentes comprises (`DUREE` dans
+`notifications.py`). Windows range chaque notification dans sa base
+`wpndatabase.db` ; Constellation la lit, en lecture seule, quelques fois par
+seconde, sans droit particulier. Le titre, le texte et le nom du programme sont
+repris ; un clic sur la bulle ouvre le lien de la notification (ou le programme),
+et les boutons de type « lien » sont montrés.
+
+Ne sont pas portés : les boutons « Répondre » et les champs de saisie (ils
+s'activent dans le programme, hors de portée), le son, les images, ce qui est
+arrivé avant le démarrage de Constellation.
+
+**Les bandeaux de Windows sont cachés pendant que Constellation tourne** : sinon
+Windows montrerait le sien, en bas à droite, 5 secondes ou plus, en plus de la
+bulle (`bandeaux_windows.py`). C'est la case « Afficher les bannières de
+notification » de chaque programme (Paramètres > Système > Notifications), mise
+à « non » au démarrage et remise comme elle était à la sortie, plantage compris
+(le garde de `barre_windows.py` s'en charge). Les notifications restent dans le
+centre de notifications de Windows. La première notification d'un programme
+encore inconnu de Windows peut se montrer une fois avant que son bandeau soit
+caché. Pour garder les bandeaux de Windows : créer un fichier vide
+`%LOCALAPPDATA%\S\constellation\bandeaux_windows_visibles`, puis relancer.
+
 ## Les fichiers
 
 | Fichier | Rôle |
@@ -107,7 +132,9 @@ au démarrage.
 | `constellation.py` | ouverture, adaptation des QML, placement |
 | `noyau.py` | programmes, icônes, bureau, gestes de fichiers |
 | `fenetres.py`, `win32.py` | fenêtres ouvertes et appels à Windows |
-| `reglages.py`, `notifications.py` | réglages rapides ; notifications laissées à Windows |
+| `reglages.py` | réglages rapides |
+| `notifications.py` | les notifications de Windows, montrées par la bulle de S |
+| `bandeaux_windows.py` | cache les bandeaux de Windows, les rend à la sortie |
 | `materiel.py` | son et luminosité |
 | `glisser.py` | fichier glissé sur une icône |
 | `veille.py` | suspension des programmes rangés |
@@ -117,7 +144,7 @@ Journal : `%LOCALAPPDATA%\S\constellation\journal.log`.
 
 ## Pas encore porté
 
-Notifications de S, fichiers récents.
+Fichiers récents.
 
 ## État
 

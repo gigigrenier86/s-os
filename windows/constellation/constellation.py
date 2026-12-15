@@ -22,6 +22,7 @@ import time
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 
+import bandeaux_windows  # noqa: E402
 import barre_windows  # noqa: E402
 import demarrage  # noqa: E402
 import vivaldi  # noqa: E402
@@ -66,7 +67,16 @@ def porter(source, cible):
         ('return bureau.donnees.etoiles.slice().sort(',           # alphabetique()
          'return bureau.donnees.etoiles.filter(function (e) { return !e.outil; }).sort('),
         ('var parUsage = bureau.donnees.etoiles.slice().sort(',   # epinglees()
-         'var parUsage = bureau.donnees.etoiles.filter(function (e) { return !e.outil; }).sort(')]}
+         'var parUsage = bureau.donnees.etoiles.filter(function (e) { return !e.outil; }).sort(')],
+        "Bulle.qml": [
+        # Sous Linux le compositeur pose la bulle (surface de couche) ; ici
+        # elle se pose elle-meme, aux memes endroits : en haut a droite pour
+        # Constellation, en bas a droite au-dessus de la barre pour Windows,
+        # en haut au centre pour Android.
+        ("    transientParent: null\n",
+         "    transientParent: null\n"
+         "    x: Theme.estWindows ? Screen.width - width - 12 : (Theme.estAndroid ? (Screen.width - width) / 2 : Screen.width - width - 24)\n"
+         "    y: Theme.estWindows ? Screen.height - height - 64 : (Theme.estAndroid ? 12 : 24)\n")]}
     for nom in os.listdir(source):
         with open(os.path.join(source, nom), "r", encoding="utf-8") as f:
             texte = f.read()
@@ -97,6 +107,8 @@ def main():
     demande_de_sortie = os.path.join(etat, "quitter")
     memoire_barre = os.path.join(etat, "barre_windows_d_origine")
     choix_barre = os.path.join(etat, "barre_windows_visible")
+    memoire_bandeaux = os.path.join(etat, "bandeaux_windows_d_origine.json")
+    choix_bandeaux = os.path.join(etat, "bandeaux_windows_visibles")
     if "--quitter" in sys.argv:
         open(demande_de_sortie, "w").close()
 
@@ -106,6 +118,7 @@ def main():
     if "--quitter" in sys.argv:
         if not deja_ouverte:
             barre_windows.rendre(memoire_barre)      # reste d'un arret brutal
+            bandeaux_windows.rendre(memoire_bandeaux)
         ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(verrou))
         return 0
     if deja_ouverte:
@@ -237,7 +250,8 @@ def main():
 
     # Le garde rend la barre de Windows meme si Constellation plante.
     subprocess.Popen([os.path.join(sys.base_prefix, "pythonw.exe"),
-                      os.path.join(ICI, "barre_windows.py"), str(os.getpid()), memoire_barre])
+                      os.path.join(ICI, "barre_windows.py"), str(os.getpid()), memoire_barre,
+                      memoire_bandeaux])
     regler_barre_windows()
 
     def basculer_la_barre():
@@ -257,7 +271,20 @@ def main():
     moteur = QQmlApplicationEngine()
     contexte = moteur.rootContext()
     contexte.setContextProperty("pont", pont)
-    contexte.setContextProperty("notifications", None)
+    # Les notifications de Windows, montrees par la bulle de S (3 secondes).
+    import notifications
+    serveur_de_bulles, ennui = notifications.publier(app)
+    if ennui:
+        print("pas de bulles :", ennui)
+    elif os.path.exists(choix_bandeaux):
+        bandeaux_windows.rendre(memoire_bandeaux)       # choix : garder ceux de Windows
+    else:
+        # La bulle montre deja chaque notification : les bandeaux de Windows,
+        # eux, la montreraient une seconde fois. Rendus a la sortie (le garde
+        # lance plus haut le fait aussi si Constellation plante).
+        bandeaux_windows.cacher(memoire_bandeaux)
+        serveur_de_bulles.bandeaux_memoire = memoire_bandeaux
+    contexte.setContextProperty("notifications", serveur_de_bulles)
 
     class Gardien:
         vrai = None
@@ -314,6 +341,7 @@ def main():
         fen.fin()
         retirer_la_reservation()
         barre_windows.rendre(memoire_barre)
+        bandeaux_windows.rendre(memoire_bandeaux)
 
     app.aboutToQuit.connect(fin)
     placer_tout()

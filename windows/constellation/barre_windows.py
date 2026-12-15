@@ -4,7 +4,10 @@
 Lance seul, ce fichier est le garde : il attend la fin de Constellation,
 quelle qu'en soit la cause (plantage compris), puis rend la barre.
 
-    pythonw barre_windows.py <pid> <fichier memoire>
+    pythonw barre_windows.py <pid> <fichier memoire> [<memoire des bandeaux>]
+
+Le troisieme argument, s'il est la, fait aussi rendre les bandeaux de
+notification de Windows (bandeaux_windows.py).
 
 Que la bibliotheque standard : le garde doit peser le moins possible.
 """
@@ -134,3 +137,9 @@ if __name__ == "__main__":
     if processus:
         kernel32.WaitForSingleObject(processus, 0xFFFFFFFF)
     rendre(sys.argv[2])
+    if len(sys.argv) > 3:                       # les bandeaux de notification de Windows
+        try:
+            import bandeaux_windows
+            bandeaux_windows.rendre(sys.argv[3])
+        except Exception:
+            pass
