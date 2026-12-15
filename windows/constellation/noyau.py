@@ -23,6 +23,7 @@ from ctypes import wintypes as W
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QImage, QImageReader
 
+import glisser
 import win32
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -478,17 +479,25 @@ def ouvrir_avec(chemin, fichier):
     return True, "choix de l'application"
 
 
+_dernier_depot = ("", 0.0)
+
+
+def vient_de_deposer(chemin):
+    """Ce fichier vient-il d'etre lache sur une icone de la barre ?"""
+    return bool(chemin) and (os.path.normcase(os.path.normpath(chemin)) == _dernier_depot[0]
+                             and time.monotonic() - _dernier_depot[1] < 5)
+
+
 def deposer(ident, chemin):
+    global _dernier_depot
     if chemin.startswith("file:"):
         chemin = QUrl(chemin).toLocalFile()
     if not chemin or not os.path.exists(chemin):
         return False, "ce fichier n'existe plus"
+    _dernier_depot = (os.path.normcase(os.path.normpath(chemin)), time.monotonic())
     app = inventaire().get(ident)
-    if app and app["src"] == "windows" and app["cible"].lower().endswith(".exe"):
-        _demarrer([app["cible"], os.path.normpath(chemin)])
-        return True, "ouvert avec " + app["nom"]
-    if app and app["src"] != "windows":
-        return False, "le depot vers Linux et Android reste a faire"
+    if app:
+        return glisser.vers(app, chemin, lancer, terminal_ici)
     return ouvrir_fichier(chemin)
 
 

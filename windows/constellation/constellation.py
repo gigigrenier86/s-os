@@ -44,7 +44,20 @@ PROGRAMME_DE_S = _source(os.path.join(ICI, "s-constellation"),
 def porter(source, cible):
     """Recopie les QML de S en retirant ce qui n'existe que sous Linux."""
     os.makedirs(cible, exist_ok=True)
-    attendus = {"Constellation.qml": [
+    attendus = {"Barre.qml": [
+        # Sous S la barre est un autre programme ; ici l'etoile d'un fichier
+        # vient du meme, et doit etre acceptee comme les autres depots.
+        ("            if (drop.source) return;\n", "\n"),
+        ('Session.bureau.dire("reps=" + reps.length + " tuile=" + (tuile ? "oui" : "non"));',
+         'Session.bureau.dire("Glissez le fichier sur une icone");')],
+        "Constellation.qml": [
+        # Un fichier lache sur une icone de la barre est ouvert, pas epingle.
+        ('                        pont.epingler(app.id, true);\n'
+         '                        bureau.dire((app.nom || "") + " epinglee a la barre");\n',
+         '                        if (!pont.vientDeDeposer(app.chemin || "")) {\n'
+         '                            pont.epingler(app.id, true);\n'
+         '                            bureau.dire((app.nom || "") + " epinglee a la barre");\n'
+         '                        }\n'),
         ("    visible: true\n    visibility: Window.FullScreen\n", "    visible: false\n"),
         ("    onScreenChanged: visibility = Window.FullScreen\n", "\n"),
         # Les listes des menus sans les outils de Windows (la recherche les garde).
@@ -175,6 +188,10 @@ def main():
         @Slot(result="QVariant")
         def utilisateur(self):
             return {"nom": os.environ.get("USERNAME", ""), "avatar": ""}
+
+        @Slot(str, result=bool)
+        def vientDeDeposer(self, chemin):
+            return noyau.vient_de_deposer(chemin)
 
         @Slot(str, result=str)
         def ouvrirDossier(self, chemin):

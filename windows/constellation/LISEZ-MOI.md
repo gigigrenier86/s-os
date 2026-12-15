@@ -70,6 +70,21 @@ réglé.
 La liste du menu ne montre pas les outils de Windows (liste `OUTILS` de
 `noyau.py`) ; la recherche les trouve toujours.
 
+## Glisser un fichier sur une icône
+
+Une étoile de fichier (ou un fichier de l'Explorateur) lâchée sur une icône de la
+barre s'ouvre avec ce programme (`glisser.py`) :
+
+- **Windows** : le programme reçoit le fichier ; ceux du Store passent par la
+  liste « Ouvrir avec » et refusent les genres qu'ils ne connaissent pas.
+- **Linux** : `wsl.exe --exec`, donc le nom du fichier n'est lu par aucun
+  interpréteur.
+- **Android** : rien ne peut lui passer un fichier ; il est copié dans `Partage`
+  (500 Mo au plus) et l'application s'ouvre.
+
+Lâchée en bas de l'écran hors d'une icône, l'étoile s'épingle, comme dans S. Un
+seul fichier à la fois.
+
 ## Les fichiers
 
 | Fichier | Rôle |
@@ -79,14 +94,14 @@ La liste du menu ne montre pas les outils de Windows (liste `OUTILS` de
 | `fenetres.py`, `win32.py` | fenêtres ouvertes et appels à Windows |
 | `reglages.py`, `notifications.py` | réglages rapides ; notifications laissées à Windows |
 | `materiel.py` | son et luminosité |
+| `glisser.py` | fichier glissé sur une icône |
 | `inventaire.ps1` | la liste du menu Démarrer |
 
 Journal : `%LOCALAPPDATA%\S\constellation\journal.log`.
 
 ## Pas encore porté
 
-Notifications de S, mise en veille des applications, fichiers récents, dépôt de
-fichiers vers Linux et Android.
+Notifications de S, mise en veille des applications, fichiers récents.
 
 ## État
 

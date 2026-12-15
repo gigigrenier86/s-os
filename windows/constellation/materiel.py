@@ -13,16 +13,16 @@ from ctypes import wintypes as W
 _ole = ctypes.windll.ole32
 
 
-def _guid(texte):
+def guid(texte):
     return (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(texte).bytes_le)
 
 
-_ENUMERATEUR = _guid("BCDE0395-E52F-467C-8E3D-C4579291692E")
-_I_ENUMERATEUR = _guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
-_I_VOLUME = _guid("5CDF2C82-841E-4546-9722-0CF74078229A")
+_ENUMERATEUR = guid("BCDE0395-E52F-467C-8E3D-C4579291692E")
+_I_ENUMERATEUR = guid("A95664D2-9614-4F35-A746-DE8DB63617E6")
+_I_VOLUME = guid("5CDF2C82-841E-4546-9722-0CF74078229A")
 
 
-def _methode(objet, rang, *types):
+def methode(objet, rang, *types):
     """La methode numero « rang » d'une interface COM."""
     table = ctypes.cast(objet, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
     prototype = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *types)
@@ -30,7 +30,7 @@ def _methode(objet, rang, *types):
     return lambda *valeurs: fonction(objet, *valeurs)
 
 
-def _relacher(objet):
+def relacher(objet):
     if objet:
         table = ctypes.cast(objet, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
         ctypes.WINFUNCTYPE(W.ULONG, ctypes.c_void_p)(table[2])(objet)
@@ -45,16 +45,16 @@ def _avec_la_sortie(geste):
         if _ole.CoCreateInstance(_ENUMERATEUR, None, 1, _I_ENUMERATEUR,
                                  ctypes.byref(enumerateur)) != 0:
             return None
-        _methode(enumerateur, 4, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)(
+        methode(enumerateur, 4, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)(
             0, 1, ctypes.byref(sortie))
-        _methode(sortie, 3, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p)(
+        methode(sortie, 3, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, ctypes.c_void_p)(
             _I_VOLUME, 1, None, ctypes.byref(volume))
         return geste(volume)
     except OSError:
         return None
     finally:
         for objet in (volume, sortie, enumerateur):
-            _relacher(objet)
+            relacher(objet)
         if ouvert:
             _ole.CoUninitialize()
 
@@ -63,8 +63,8 @@ def volume():
     """(pourcentage, muet) de la sortie par defaut, ou None."""
     def lire(v):
         niveau, muet = ctypes.c_float(), W.BOOL()
-        _methode(v, 9, ctypes.POINTER(ctypes.c_float))(ctypes.byref(niveau))
-        _methode(v, 15, ctypes.POINTER(W.BOOL))(ctypes.byref(muet))
+        methode(v, 9, ctypes.POINTER(ctypes.c_float))(ctypes.byref(niveau))
+        methode(v, 15, ctypes.POINTER(W.BOOL))(ctypes.byref(muet))
         return round(niveau.value * 100), bool(muet.value)
     return _avec_la_sortie(lire)
 
@@ -73,14 +73,14 @@ def regler_volume(pourcent):
     valeur = max(0, min(100, int(pourcent))) / 100.0
 
     def ecrire(v):
-        _methode(v, 7, ctypes.c_float, ctypes.c_void_p)(valeur, None)
+        methode(v, 7, ctypes.c_float, ctypes.c_void_p)(valeur, None)
         return True
     return bool(_avec_la_sortie(ecrire))
 
 
 def couper_le_son(oui):
     def ecrire(v):
-        _methode(v, 14, W.BOOL, ctypes.c_void_p)(oui, None)
+        methode(v, 14, W.BOOL, ctypes.c_void_p)(oui, None)
         return True
     return bool(_avec_la_sortie(ecrire))
 
