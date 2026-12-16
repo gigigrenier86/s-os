@@ -15,9 +15,9 @@
 # updates" ferme Aurora, IllegalArgumentException : Key "<paquet>" was already used. Google
 # renvoie deux fois le meme paquet et la liste (Jetpack Compose) exige des cles uniques.
 # Correctif propose en amont (merge request !604 de AuroraOSS/AuroraStore) ; sa presence
-# dans une version publiee n'est pas confirmee. La 4.8.5 (F-Droid, marquee "beta", visible
-# seulement dans la fiche de l'application, section Versions) a ete installee le
-# 2026-12-15 : 50 s sans plantage aux gestes qui plantaient la 4.8.4, ce qui ne prouve rien.
+# dans une version publiee n'est pas confirmee. NE PAS passer a la 4.8.5 (F-Droid, "beta") :
+# essayee le 2026-12-15, elle ne plante pas mais n'ouvre aucune fiche ("No app details for
+# package"), meme en compte anonyme ; la 4.8.4 ouvre les fiches. Garder la 4.8.4.
 #
 #   -Verifier   dit ce qu'il ouvrirait, n'ouvre rien
 param([switch]$Verifier)

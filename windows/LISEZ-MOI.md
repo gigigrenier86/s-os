@@ -160,13 +160,16 @@ proposé en amont (merge request !604), mais sa présence dans une version publi
 confirmée, et F-Droid n'a pas de version plus récente que la 4.8.4. Sans application Google
 Play installée, il n'y a rien à perdre : les mises à jour se font par F-Droid.
 
-**Aurora 4.8.5 installée le 2026-12-15** (F-Droid la range en « bêta » : dans F-Droid 2.0 elle
-n'apparaît pas en « mise à jour » ; il faut ouvrir la fiche d'Aurora, déplier « Versions »,
-choisir 4.8.5 puis « Install »). Android demande alors d'autoriser F-Droid à installer des
-applications, puis « Update ». Essayé ensuite : onglet Updates, « Check for updates », Games
-et Apps, environ 50 s sans plantage, là où la 4.8.4 plantait à chaque fois sur ces gestes.
-**Ce n'est pas une preuve** que le bug est réglé : il dépend de ce que Google renvoie. Les
-plantages d'Aurora se comptent dans le logcat d'Android
+**Ne pas installer la 4.8.5 (bêta) d'Aurora : mesuré le 2026-12-15, elle ne sait plus ouvrir
+aucune fiche.** Elle ne plantait pas sur « Check for updates », mais chaque fiche répondait
+« No app details for package: … » (logcat : `NotFound(code=0, reason=No app details for
+package: …)`), donc rien ne s'installait. Changer le profil d'appareil (Spoof manager) et passer
+en compte anonyme n'y ont rien changé. Retour à la 4.8.4 (F-Droid, « suggérée ») : les fiches
+s'ouvrent, constaté par l'utilisateur. Android refuse de redescendre par-dessus : il a fallu
+désinstaller Aurora (Paramètres Windows, Applications installées) puis réinstaller la 4.8.4, ce
+qui efface ses comptes. *Non établi :* pourquoi la 4.8.5 échoue (bug de la version ou
+changement côté Google), et si la 4.8.4 plante encore sur « Check for updates » : pas
+retesté après le retour. Les plantages d'Aurora se comptent dans le logcat d'Android
 (`%LOCALAPPDATA%\Packages\MicrosoftCorporationII.WindowsSubsystemForAndroid_*\LocalState\diagnostics\logcat`,
 lignes `am_crash` avec `com.aurora.store`).
 
