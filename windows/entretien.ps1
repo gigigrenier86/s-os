@@ -10,7 +10,10 @@
 #                   d'Ubuntu (apt update), sans danger
 #   -SansSauvegarde / -SansUbuntu / -SansWinget   saute une etape
 #                   (-SansUbuntu -SansWinget : la sauvegarde seule)
+#   -SansWsl        ne met pas a jour WSL lui-meme (noyau Linux, WSLg) apres Ubuntu
 #   -SansPause      ne demande pas d'appuyer sur Entree a la fin
+#   -SansBulle      ne laisse pas de message dans la bulle de Constellation
+#                   (update-pc.ps1 lance ce script par morceaux et parle seul)
 #   -Forcer         sauvegarde Ubuntu meme si des fenetres Linux sont ouvertes
 #                   (elles se ferment : ce qui n'y est pas enregistre est perdu)
 #   -Dossier        ou ranger les sauvegardes
@@ -23,15 +26,18 @@
 # POURQUOI LA SAUVEGARDE PASSE EN PREMIER : une mise a jour qui tourne mal se
 # rattrape avec ce qui existait avant elle (wsl --import Ubuntu <dossier> <tar>).
 #
-# CE QUE CA NE FAIT PAS : Windows Update (il a ses propres reglages) ; mettre a jour
-# un programme que winget ne connait pas ; sauvegarder ce qui est hors d'Ubuntu.
+# CE QUE CA NE FAIT PAS : Windows Update (voir update-windows.ps1, lance avec le reste
+# par update-pc.ps1) ; mettre a jour un programme que winget ne connait pas ;
+# sauvegarder ce qui est hors d'Ubuntu.
 param(
   [switch]$Verifier,
   [switch]$SansSauvegarde,
   [switch]$SansUbuntu,
   [switch]$SansWinget,
+  [switch]$SansWsl,
   [switch]$Forcer,
   [switch]$SansPause,
+  [switch]$SansBulle,
   [string]$Dossier = (Join-Path $env:USERPROFILE 'Sauvegardes-S'),
   [int]$Garder = 2,
   [string]$Distribution = 'Ubuntu'
@@ -166,6 +172,31 @@ if (-not $SansUbuntu) {
     $bilan.Add('ubuntu : ECHEC')
     $echecs++
   }
+
+  # WSL lui-meme (noyau Linux, WSLg) : apres apt, parce que la mise a jour eteint Linux.
+  if (-not $SansWsl) {
+    try {
+      if ($Verifier) {
+        $v = (Wsl-Texte @('--version')) -split "`n" | Select-Object -First 1
+        Write-Host "WSL : $($v.Trim([char]0, ' ', "`r")) ; wsl --update serait lance"
+        $bilan.Add('wsl : serait mis a jour par wsl --update')
+      }
+      elseif ((Fenetres-Linux-Ouvertes) -and -not $Forcer) {
+        Write-Host 'Des fenetres ou sessions Linux sont ouvertes : WSL n est pas mis a jour (il les fermerait).' -ForegroundColor Yellow
+        $bilan.Add('wsl : SAUTE (Linux ouvert)')
+      }
+      else {
+        & wsl.exe --update
+        if ($LASTEXITCODE -ne 0) { throw "wsl --update a rendu le code $LASTEXITCODE" }
+        $bilan.Add('wsl : a jour')
+      }
+    }
+    catch {
+      Write-Host "WSL : $($_.Exception.Message)" -ForegroundColor Red
+      $bilan.Add('wsl : ECHEC')
+      $echecs++
+    }
+  }
 }
 
 # --------------------------------------------------------------------------- 3
@@ -174,8 +205,12 @@ if (-not $SansWinget) {
   try {
     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw "winget est introuvable" }
     if ($Verifier) {
-      & winget.exe upgrade --accept-source-agreements
-      $bilan.Add('windows : liste affichee ci-dessus')
+      $sortie = (& winget.exe upgrade --accept-source-agreements | Out-String)
+      Write-Host $sortie
+      # « 2 upgrades available. » : on en tire le nombre, sinon on renvoie a la liste.
+      if ($sortie -match '(\d+)\s+(upgrades?|mises?)\s') { $bilan.Add("windows : $($Matches[1]) a mettre a jour") }
+      elseif ($sortie -match 'No installed package found|Aucun') { $bilan.Add('windows : a jour') }
+      else { $bilan.Add('windows : liste affichee ci-dessus') }
     }
     else {
       & winget.exe upgrade --all --silent --accept-package-agreements --accept-source-agreements
@@ -194,7 +229,7 @@ if (-not $SansWinget) {
 # ------------------------------------------------------------------------ bilan
 Titre ($(if ($Verifier) { 'Ce qui serait fait' } else { 'Bilan' }))
 $bilan | ForEach-Object { Write-Host "  $_" }
-if (-not $Verifier) {
+if (-not $Verifier -and -not $SansBulle) {
   Dire ($(if ($echecs) { "Entretien termine, avec $echecs probleme(s)" } else { 'Entretien termine' })) ($bilan -join "`n")
 }
 if ($interactif -and -not $Verifier -and -not $SansPause) { Write-Host ''; [void](Read-Host 'Appuyez sur Entree pour fermer') }

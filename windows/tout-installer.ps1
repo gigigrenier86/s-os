@@ -66,6 +66,9 @@ function Fichiers-De-Constellation {
   }
   $paires += , @("$depot\files\usr\bin\s-constellation", "$app\s-constellation")
   $paires += , @((Join-Path $PSScriptRoot 'entretien.ps1'), "$app\entretien.ps1")
+  foreach ($f in Get-ChildItem (Join-Path $PSScriptRoot 'update-*.ps1')) {
+    $paires += , @($f.FullName, (Join-Path $app $f.Name))
+  }
   return $paires
 }
 
@@ -183,6 +186,7 @@ $etapes = @(
      Nom = "Constellation : le bureau de S, son démarrage et son habillage"
      Fait = { (Test-Path 'C:\S-outils\constellation\venv\Scripts\python.exe') -and
               (Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'Constellation.lnk')) -and
+              (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Update PC.lnk')) -and
               (Memes-Fichiers (Fichiers-De-Constellation)) }
      Faire = { Lancer (Join-Path $PSScriptRoot 'constellation\installer.ps1') '-Demarrage' } }
 )

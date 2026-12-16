@@ -21,6 +21,7 @@ if (Test-Path "$app\constellation.py") {
 
 New-Item -ItemType Directory -Force "$app\qml", "$app\glyphes" | Out-Null
 Copy-Item "$PSScriptRoot\*.py", "$PSScriptRoot\*.qml", "$PSScriptRoot\inventaire.ps1", "$PSScriptRoot\ecran.ps1", "$PSScriptRoot\connexion.ps1", "$PSScriptRoot\..\entretien.ps1" $app -Force
+Copy-Item "$PSScriptRoot\..\update-*.ps1" $app -Force
 Copy-Item "$depot\galerie\logo-s-os\logo-s-os-source.jpg" "$app\logo-s.jpg" -Force
 & "$venv\Scripts\python.exe" "$app\logo.py"
 $icone = Join-Path $env:LOCALAPPDATA 'S\constellation\logo.ico'
@@ -70,6 +71,19 @@ $r.WorkingDirectory = $app
 $r.Description = "Sauvegarde Ubuntu, met a jour Ubuntu et les programmes Windows"
 $r.IconLocation = "$icone,0"
 $r.Save()
+
+# Update PC : toutes les mises a jour de Windows, de Linux et d'Android en meme temps.
+# Une icone sur le bureau (Constellation la montre avec les autres) et une au menu Demarrer.
+$iconeMaj = Join-Path $env:LOCALAPPDATA 'S\constellation\maj.ico'
+foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+  $r = $coquille.CreateShortcut((Join-Path $d 'Update PC.lnk'))
+  $r.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+  $r.Arguments = "-NoProfile -ExecutionPolicy RemoteSigned -File `"$app\update-pc.ps1`""
+  $r.WorkingDirectory = $app
+  $r.Description = 'Met a jour Windows, Linux et Android en meme temps'
+  $r.IconLocation = "$iconeMaj,0"
+  $r.Save()
+}
 
 # Bureau principal : rien de Windows ne doit paraitre avant Constellation.
 # Tout remettre : python "$app\habillage.py" --retirer

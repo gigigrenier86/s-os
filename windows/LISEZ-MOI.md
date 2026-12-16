@@ -43,7 +43,9 @@ bas), installer F-Droid et Aurora Store, activer « Share user folders ».
 | `restauration.ps1` | Crée un point de restauration Windows | admin |
 | `deepseek.ps1` | Deuxième avis DeepSeek (clé dans `DEEPSEEK_API_KEY`) | utilisateur |
 | `partage.ps1` | Le dossier commun à Windows, Linux et Android | utilisateur |
-| `entretien.ps1` | Sauvegarde d'Ubuntu, mises à jour d'Ubuntu et de Windows (voir plus bas) | utilisateur |
+| `update-pc.ps1` | **Update PC** : toutes les mises à jour de Windows, Linux et Android en parallèle (voir plus bas) | utilisateur, une invite admin |
+| `update-windows.ps1`, `update-android.ps1` | Les couloirs Windows Update et Android d'`update-pc.ps1` | utilisateur |
+| `entretien.ps1` | Sauvegarde d'Ubuntu, mises à jour d'Ubuntu, de WSL et de Windows (voir plus bas) | utilisateur |
 | `linux\installer-linux.sh` | Dans Ubuntu : liens et notifications vers Windows | root dans Ubuntu |
 
 Lancement :
@@ -128,6 +130,37 @@ demande d'abord (réponse par défaut : Non, ce qui n'est pas enregistré serait
 Mesuré : de 0,7 à 3,8 Go libres avec Linux et Android ouverts. `liberer_memoire.py
 --verifier` dit seulement ce qu'il ferait.
 
+## Update PC : tout mettre à jour en même temps
+
+L'icône **« Update PC »** (sur le bureau de Constellation, et au menu Démarrer ; script
+`update-pc.ps1`) lance les mises à jour des trois mondes **en parallèle**. Chaque monde a
+son couloir, dans son propre processus ; la fenêtre montre où en est chacun, une fois par
+seconde, puis un bilan. Rien n'est redémarré : si Windows en veut un, le bilan le dit.
+
+| Couloir | Ce qu'il fait |
+|---|---|
+| Windows Update | cherche les mises à jour de Windows (qualité, sécurité, .NET, Defender) ; s'il y en a, **une** fenêtre d'autorisation (UAC) à accepter, puis télécharge et installe. Laisse les pilotes, et signale (sans les accepter) les mises à jour qui demandent un contrat ou une question : à faire dans Paramètres |
+| Programmes | `winget upgrade --all` : les programmes de Windows et ceux de la boutique Microsoft |
+| Linux | `apt update` + `upgrade` dans Ubuntu, puis WSL lui-même (`wsl --update`, noyau et WSLg), ce dernier seulement si aucune fenêtre Linux n'est ouverte |
+| Android | démarre Android et ouvre F-Droid et Aurora Store, qui rafraîchissent leur liste : **il reste à toucher « Mises à jour » puis « Tout mettre à jour »** dans chacune. Android n'a pas de commande pour le faire de l'extérieur sans le mode développeur (laissé éteint) ; WSA lui-même ne reçoit plus de mises à jour |
+
+    -Verifier                     chaque couloir dit ce qu'il ferait ; rien n'est installé ni ouvert
+    -SansWindows, -SansProgrammes, -SansLinux, -SansAndroid   saute un couloir
+    -AvecSauvegarde               sauvegarde d'abord Ubuntu (~1,5 Go) ; « Entretien de S » le fait toujours
+    -SansPause                    ne demande pas d'appuyer sur Entrée à la fin
+
+Le journal de chaque couloir est dans `%LOCALAPPDATA%\S\mises-a-jour` (écrasé à chaque fois).
+À la fin, un message dans la bulle de Constellation. Fermer la fenêtre n'arrête pas les
+couloirs déjà partis.
+
+**Mémoire (8 Go) :** Android (~1,7 Go) et Linux (~1,1 Go) ensemble, avec une mise à jour
+de Windows, c'est le pic mesuré (0,4 Go libres pendant la première minute). Si la machine
+rame, `-SansAndroid`. « Libérer la mémoire » éteint ensuite Linux et Android.
+
+**Deux installations en même temps** peuvent se gêner (un programme Windows installé par
+winget pendant que Windows Update installe aussi) : le bilan montre alors un échec, et
+relancer Update PC suffit.
+
 ## L'entretien des trois mondes
 
 **« Entretien de S »** (menu Démarrer) ou `entretien.ps1` fait, dans l'ordre :
@@ -135,16 +168,18 @@ Mesuré : de 0,7 à 3,8 Go libres avec Linux et Android ouverts. `liberer_memoir
 1. une **sauvegarde d'Ubuntu** (`wsl --export`) dans `%USERPROFILE%\Sauvegardes-S`, après avoir
    vérifié la place (1,2 fois la taille du disque d'Ubuntu + 1 Go) ; elle garde les
    deux dernières. Elle saute si Linux est ouvert (sauf `-Forcer`) ;
-2. les **mises à jour d'Ubuntu** (`apt update`, puis `upgrade`) ;
+2. les **mises à jour d'Ubuntu** (`apt update`, puis `upgrade`), puis **WSL lui-même**
+   (`wsl --update`, sauté si Linux est ouvert) ;
 3. les **mises à jour des programmes Windows** (`winget upgrade --all`).
 
     -Verifier          ne change rien, dit ce qui serait fait (la liste des paquets d'Ubuntu est rafraîchie)
-    -SansSauvegarde, -SansUbuntu, -SansWinget   saute une étape
+    -SansSauvegarde, -SansUbuntu, -SansWsl, -SansWinget   saute une étape
     -Garder 2          nombre de sauvegardes gardées
     -Dossier <chemin>  autre dossier de sauvegarde
 
 Android n'est ni sauvegardé ni mis à jour par ce script : WSABuilds ne reçoit plus de
-mises à jour, et ses applications se mettent à jour par F-Droid.
+mises à jour, et ses applications se mettent à jour par F-Droid et Aurora Store (voir
+Update PC). Windows Update non plus : c'est `update-windows.ps1`, lancé par Update PC.
 
 ## Limites
 
@@ -160,6 +195,12 @@ mises à jour, et ses applications se mettent à jour par F-Droid.
   comprise) et `-Verifier`. **Jamais essayés** : `apt upgrade` et `winget upgrade --all` pour
   de vrai (ce jour-là, 199 paquets d'Ubuntu et 2 programmes Windows attendaient une mise à
   jour), et une restauration depuis la sauvegarde (`wsl --import`).
+- Update PC : essayé pour de vrai, **le mode `-Verifier` des quatre couloirs ensemble** (17 s),
+  le couloir Android (F-Droid et Aurora Store s'ouvrent), l'icône sur le bureau de
+  Constellation, et le processus d'installation de Windows Update **sans** droits
+  d'administrateur (il échoue proprement, rien d'installé). **Jamais essayés pour de vrai** :
+  l'installation par Windows Update (l'autorisation UAC), `winget upgrade --all`,
+  `apt upgrade`, `wsl --update`, et les quatre couloirs en vrai au même moment.
 - « Libérer la mémoire » : essayé avec Linux seul et avec Linux + Android (les deux se
   sont éteints), réponses Oui et Non de la boîte comprises.
 - Les fonctions propres de l'image bootc (lanceurs, menu, outils) ne sont pas encore portées.

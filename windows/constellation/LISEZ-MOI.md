@@ -132,7 +132,14 @@ y déposent leur bilan.
 
 ## Libérer la mémoire, et l'entretien
 
-Deux raccourcis du menu Démarrer sont posés par `installer.ps1` :
+Trois raccourcis du menu Démarrer sont posés par `installer.ps1`, dont **« Update PC »**,
+aussi posé sur le bureau (Constellation le montre avec les autres icônes, avec sa propre
+icône `maj.ico`, dessinée par `logo.py`) :
+
+- **Update PC** (`update-pc.ps1`, avec `update-windows.ps1` et `update-android.ps1`)
+  lance en parallèle les mises à jour de Windows (Windows Update et winget), de Linux
+  (apt et WSL) et d'Android (ouvre F-Droid et Aurora Store). Détail dans
+  `windows\LISEZ-MOI.md`.
 
 - **Libérer la mémoire** (`liberer_memoire.py`) éteint Linux (`wsl --shutdown`) et
   Android (`WsaClient /shutdown`). Si une fenêtre de Linux ou d'Android est ouverte, il
@@ -188,7 +195,7 @@ associe.
 | `notifications.py` | les notifications de Windows, montrées par la bulle de S |
 | `messages_s.py` | la boîte aux lettres des messages de Linux et de S (`notifications-recues`) |
 | `liberer_memoire.py` | éteint Linux et Android pour rendre leur mémoire |
-| `entretien.ps1` | (copié de `windows\`) sauvegarde et mises à jour des trois mondes |
+| `entretien.ps1`, `update-pc.ps1`, `update-windows.ps1`, `update-android.ps1` | (copiés de `windows\`) l'entretien et Update PC |
 | `bandeaux_windows.py` | cache les bandeaux de Windows, les rend à la sortie |
 | `materiel.py` | son et luminosité |
 | `glisser.py` | fichier glissé sur une icône |

@@ -148,8 +148,9 @@ def eteindre(avec_android, avec_linux):
         except subprocess.TimeoutExpired:
             e.kill()
     # Windows rend la memoire un peu apres l'arret : on attend que les processus
-    # des machines virtuelles aient disparu (25 s au plus).
-    limite = time.monotonic() + 25
+    # des machines virtuelles aient disparu (45 s au plus : vu une fois, la VM de Linux a
+    # mis plus de 25 s a disparaitre apres un arret propre, d'ou un faux "ne s'eteint pas").
+    limite = time.monotonic() + 45
     while time.monotonic() < limite:
         e = etat()
         if not (avec_linux and e["linux"]) and not (avec_android and e["android"]):
