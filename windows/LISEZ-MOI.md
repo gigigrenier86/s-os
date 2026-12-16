@@ -142,7 +142,7 @@ seconde, puis un bilan. Rien n'est redémarré : si Windows en veut un, le bilan
 | Windows Update | cherche les mises à jour de Windows (qualité, sécurité, .NET, Defender) ; s'il y en a, **une** fenêtre d'autorisation (UAC) à accepter, puis télécharge et installe. Laisse les pilotes, et signale (sans les accepter) les mises à jour qui demandent un contrat ou une question : à faire dans Paramètres |
 | Programmes | `winget upgrade --all` : les programmes de Windows et ceux de la boutique Microsoft |
 | Linux | `apt update` + `upgrade` dans Ubuntu, puis WSL lui-même (`wsl --update`, noyau et WSLg), ce dernier seulement si aucune fenêtre Linux n'est ouverte |
-| Android | démarre Android et ouvre F-Droid et Aurora Store, qui rafraîchissent leur liste : **il reste à toucher « Mises à jour » puis « Tout mettre à jour »** dans chacune. Android n'a pas de commande pour le faire de l'extérieur sans le mode développeur (laissé éteint) ; WSA lui-même ne reçoit plus de mises à jour |
+| Android | démarre Android et ouvre F-Droid, et Aurora Store **seulement s'il y a des applications Google Play installées** (seul, Aurora n'a rien à mettre à jour) : **il reste à toucher « Mises à jour » puis « Tout mettre à jour »** dans chacune. Android n'a pas de commande pour le faire de l'extérieur sans le mode développeur (laissé éteint) ; WSA lui-même ne reçoit plus de mises à jour |
 
     -Verifier                     chaque couloir dit ce qu'il ferait ; rien n'est installé ni ouvert
     -SansWindows, -SansProgrammes, -SansLinux, -SansAndroid   saute un couloir
@@ -152,6 +152,13 @@ seconde, puis un bilan. Rien n'est redémarré : si Windows en veut un, le bilan
 Le journal de chaque couloir est dans `%LOCALAPPDATA%\S\mises-a-jour` (écrasé à chaque fois).
 À la fin, un message dans la bulle de Constellation. Fermer la fenêtre n'arrête pas les
 couloirs déjà partis.
+
+**Aurora Store 4.8.4 se ferme sur « Check for updates »** (vu le 2026-12-15, relevé dans le
+logcat d'Android : `Key "<paquet>" was already used`). Google renvoie deux fois le même
+paquet et la liste d'Aurora exige des clés uniques. C'est un bug d'Aurora : un correctif est
+proposé en amont (merge request !604), mais sa présence dans une version publiée n'est pas
+confirmée, et F-Droid n'a pas de version plus récente que la 4.8.4. Sans application Google
+Play installée, il n'y a rien à perdre : les mises à jour se font par F-Droid.
 
 **Mémoire (8 Go) :** Android (~1,7 Go) et Linux (~1,1 Go) ensemble, avec une mise à jour
 de Windows, c'est le pic mesuré (0,4 Go libres pendant la première minute). Si la machine

@@ -5,10 +5,18 @@
 # F-Droid et Aurora Store, qui demandent un geste dans l'application. Il n'y a pas de
 # commande pour le faire de l'exterieur sans le mode developpeur (laisse eteint, a dessein).
 #
-# CE QUE FAIT CE SCRIPT : il demarre Android et ouvre F-Droid et Aurora Store. Elles
-# rafraichissent leur liste a l'ouverture ; il reste a toucher "Mises a jour" puis
-# "Tout mettre a jour" dans chacune. Android reste ouvert apres ("Liberer la memoire"
-# l'eteint).
+# CE QUE FAIT CE SCRIPT : il demarre Android et ouvre F-Droid, et Aurora Store s'il y a
+# d'autres applications Android que les deux boutiques (Aurora ne met a jour que les
+# applications venues de Google Play ; seul, il n'a rien a faire). Elles rafraichissent
+# leur liste a l'ouverture ; il reste a toucher "Mises a jour" puis "Tout mettre a jour"
+# dans chacune. Android reste ouvert apres ("Liberer la memoire" l'eteint).
+#
+# BUG CONNU D'AURORA 4.8.4 (vu le 2026-12-15 sur ce PC, logcat d'Android) : "Check for
+# updates" ferme Aurora, IllegalArgumentException : Key "<paquet>" was already used. Google
+# renvoie deux fois le meme paquet et la liste (Jetpack Compose) exige des cles uniques.
+# Correctif propose en amont (merge request !604 de AuroraOSS/AuroraStore) ; sa presence
+# dans une version publiee n'est pas confirmee, et F-Droid n'en propose pas de plus
+# recente que la 4.8.4 (relevee le 2026-12-15).
 #
 #   -Verifier   dit ce qu'il ouvrirait, n'ouvre rien
 param([switch]$Verifier)
@@ -34,12 +42,22 @@ try {
       if ($app) { $boutiques += [pscustomobject]@{ Nom = $b[0]; Id = $app.AppID } }
       else { Write-Host ("{0} : non installee." -f $b[0]) -ForegroundColor Yellow }
     }
+    # Les applications Android du menu Demarrer ont pour identifiant leur nom de paquet
+    # (minuscules et points) ; ceux de Windows ont des majuscules.
+    $autres = @(Get-StartApps | Where-Object { $_.AppID -cmatch '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$' -and $_.AppID -notin @('org.fdroid.fdroid', 'com.aurora.store') })
+    $auroraSaute = $false
+    if ($autres.Count -eq 0 -and ($boutiques | Where-Object { $_.Id -eq 'com.aurora.store' })) {
+      $boutiques = @($boutiques | Where-Object { $_.Id -ne 'com.aurora.store' })
+      $auroraSaute = $true
+      Write-Host 'Aurora Store : non ouvert, aucune application Google Play n est installee (rien a mettre a jour).'
+    }
     if (-not $boutiques) {
-      $bilan.Add('android : aucune boutique installee (F-Droid, Aurora Store)')
+      $bilan.Add('android : aucune boutique a ouvrir (F-Droid, Aurora Store)')
     }
     elseif ($Verifier) {
       Write-Host ("Ouvrirait : " + (($boutiques | ForEach-Object { $_.Nom }) -join ', '))
       $bilan.Add(("android : ouvrirait {0}" -f (($boutiques | ForEach-Object { $_.Nom }) -join ' et ')))
+      if ($auroraSaute) { $bilan.Add('android : Aurora Store saute (aucune application Google Play installee)') }
     }
     else {
       foreach ($b in $boutiques) {
@@ -56,6 +74,8 @@ try {
       if ($debout) {
         Write-Host 'Android est demarre.'
         $bilan.Add(("android : {0} ouvert(es) : a vous de toucher Mises a jour puis Tout mettre a jour" -f (($boutiques | ForEach-Object { $_.Nom }) -join ' et ')))
+        if ($auroraSaute) { $bilan.Add('android : Aurora Store non ouvert (aucune application Google Play installee)') }
+        elseif ($boutiques | Where-Object { $_.Id -eq 'com.aurora.store' }) { $bilan.Add('android : si Aurora se ferme sur Mises a jour : bug connu de la 4.8.4, passez par F-Droid') }
       }
       else {
         $echec = $true
