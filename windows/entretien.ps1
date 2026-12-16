@@ -86,7 +86,13 @@ function Distribution-Presente {
 }
 
 function Fenetres-Linux-Ouvertes {
-  [bool](Get-Process -Name msrdc, wsl -ErrorAction SilentlyContinue)
+  # Un wsl.exe qui vient de finir (l'apt de cette meme passe) met un instant a disparaitre :
+  # on lui laisse 15 s avant de croire qu'une fenetre ou une session Linux est ouverte.
+  for ($i = 0; $i -lt 15; $i++) {
+    if (-not (Get-Process -Name msrdc, wsl -ErrorAction SilentlyContinue)) { return $false }
+    Start-Sleep -Seconds 1
+  }
+  return $true
 }
 
 # --------------------------------------------------------------------------- 1
@@ -172,9 +178,13 @@ if (-not $SansUbuntu) {
     $bilan.Add('ubuntu : ECHEC')
     $echecs++
   }
+}
 
-  # WSL lui-meme (noyau Linux, WSLg) : apres apt, parce que la mise a jour eteint Linux.
-  if (-not $SansWsl) {
+# WSL lui-meme (noyau Linux, WSLg) : apres apt, parce que la mise a jour eteint Linux.
+# Etape a part : -SansUbuntu ne la saute pas (seul -SansWsl le fait).
+if (-not $SansWsl) {
+  if ($SansUbuntu) { Titre '2b. Mise a jour de WSL' }
+  if ($true) {
     try {
       if ($Verifier) {
         $v = (Wsl-Texte @('--version')) -split "`n" | Select-Object -First 1
@@ -207,7 +217,7 @@ if (-not $SansWinget) {
     if ($Verifier) {
       $sortie = (& winget.exe upgrade --accept-source-agreements | Out-String)
       Write-Host $sortie
-      # « 2 upgrades available. » : on en tire le nombre, sinon on renvoie a la liste.
+      # "2 upgrades available." : on en tire le nombre, sinon on renvoie a la liste.
       if ($sortie -match '(\d+)\s+(upgrades?|mises?)\s') { $bilan.Add("windows : $($Matches[1]) a mettre a jour") }
       elseif ($sortie -match 'No installed package found|Aucun') { $bilan.Add('windows : a jour') }
       else { $bilan.Add('windows : liste affichee ci-dessus') }
