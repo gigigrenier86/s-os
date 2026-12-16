@@ -76,7 +76,19 @@ def porter(source, cible):
         ("    transientParent: null\n",
          "    transientParent: null\n"
          "    x: Theme.estWindows ? Screen.width - width - 12 : (Theme.estAndroid ? (Screen.width - width) / 2 : Screen.width - width - 24)\n"
-         "    y: Theme.estWindows ? Screen.height - height - 64 : (Theme.estAndroid ? 12 : 24)\n")]}
+         "    y: Theme.estWindows ? Screen.height - height - 64 : (Theme.estAndroid ? 12 : 24)\n"),
+        # Le texte d'une notification vient de l'exterieur (Windows, Android,
+        # Linux) : il s'affiche tel quel. Sans cela, Qt y lit du HTML des qu'il
+        # y voit une balise — une image distante, un lien — et le montre.
+        ('                        text: (courante.app || "S") + (Theme.estAndroid ? "  •  maintenant" : "")\n',
+         '                        text: (courante.app || "S") + (Theme.estAndroid ? "  •  maintenant" : "")\n'
+         "                        textFormat: Text.PlainText\n"),
+        ("                    text: courante.titre\n",
+         "                    text: courante.titre\n                    textFormat: Text.PlainText\n"),
+        ("                    text: courante.corps\n",
+         "                    text: courante.corps\n                    textFormat: Text.PlainText\n"),
+        ("                    text: courante.app\n",
+         "                    text: courante.app\n                    textFormat: Text.PlainText\n")]}
     for nom in os.listdir(source):
         with open(os.path.join(source, nom), "r", encoding="utf-8") as f:
             texte = f.read()

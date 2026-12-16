@@ -24,6 +24,15 @@ deux fois. bandeaux_windows.py cache ces bandeaux pendant que Constellation
 tourne (la notification reste dans le centre de notifications de Windows) et
 les rend a la sortie.
 
+LES NOTIFICATIONS DE LINUX ET DE S. Un programme Linux (WSL) notifie un bus que
+personne n'ecoute sous WSL ; s-notifier (windows/linux, dans Ubuntu) le prend et
+depose un petit fichier JSON dans la boite aux lettres de la bulle
+(messages_s.py). « Liberer la memoire » et l'entretien y deposent aussi. Ce
+module la regarde a chaque tour et montre ce qu'elle contient, par le meme
+chemin que les toasts de Windows. ANDROID n'a rien de special : WSA pose ses
+notifications dans le centre de notifications de Windows, la base lue plus
+haut.
+
 LES 3 SECONDES. La duree est une constante (DUREE), la meme pour toutes les
 notifications, urgentes comprises : c'est ce que l'utilisateur a demande. Sous
 Linux, S garde l'urgence critique a l'ecran jusqu'au clic ; ici non.
@@ -46,6 +55,8 @@ import time
 import xml.etree.ElementTree as ET
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
+
+import messages_s
 
 # Combien de temps une notification reste a l'ecran, en millisecondes.
 DUREE = 3000
@@ -177,6 +188,7 @@ class Serveur(QObject):
         self._amorcer()
         self._suivant = 0
         self._remplacables = {}      # (application, etiquette, groupe) -> id
+        self._boite_ident = {}       # (application, numero de l'envoyeur) -> id de la bulle
         self._cibles = {}            # id -> {cle: lien}
         self._empreinte = None
         self._derniere_lecture = 0.0
@@ -219,8 +231,28 @@ class Serveur(QObject):
         self._empreinte = empreinte
         return change
 
+    def _regarder_la_boite(self):
+        """Les messages de Linux et de S : un petit dossier, vide la plupart du temps."""
+        for message in messages_s.prendre():
+            application, remplace = message["app"], message["remplace"]
+            ident = self._boite_ident.get((application, remplace)) if remplace else None
+            if not ident:
+                self._suivant += 1
+                ident = self._suivant
+            if message["id"]:
+                self._boite_ident[(application, message["id"])] = ident
+                while len(self._boite_ident) > 100:
+                    self._boite_ident.pop(next(iter(self._boite_ident)))
+            self._cibles[ident] = {}
+            self.montrer.emit(ident, application, message["titre"], message["corps"],
+                              DUREE, message["urgence"], "", [])
+
     @Slot()
     def regarder(self):
+        try:
+            self._regarder_la_boite()
+        except Exception as erreur:          # la boite ne doit jamais arreter les toasts de Windows
+            self.dernier_ennui = str(erreur)
         maintenant = time.monotonic()
         if not self._fichiers_ont_change() and maintenant - self._derniere_lecture < RELECTURE:
             return

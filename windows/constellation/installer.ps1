@@ -20,7 +20,7 @@ if (Test-Path "$app\constellation.py") {
 }
 
 New-Item -ItemType Directory -Force "$app\qml", "$app\glyphes" | Out-Null
-Copy-Item "$PSScriptRoot\*.py", "$PSScriptRoot\*.qml", "$PSScriptRoot\inventaire.ps1", "$PSScriptRoot\ecran.ps1", "$PSScriptRoot\connexion.ps1" $app -Force
+Copy-Item "$PSScriptRoot\*.py", "$PSScriptRoot\*.qml", "$PSScriptRoot\inventaire.ps1", "$PSScriptRoot\ecran.ps1", "$PSScriptRoot\connexion.ps1", "$PSScriptRoot\..\entretien.ps1" $app -Force
 Copy-Item "$depot\galerie\logo-s-os\logo-s-os-source.jpg" "$app\logo-s.jpg" -Force
 & "$venv\Scripts\python.exe" "$app\logo.py"
 $icone = Join-Path $env:LOCALAPPDATA 'S\constellation\logo.ico'
@@ -46,6 +46,28 @@ $r = $coquille.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs
 $r.TargetPath = "$venv\Scripts\pythonw.exe"
 $r.Arguments = "`"$app\constellation.py`" --quitter"
 $r.WorkingDirectory = $app
+$r.IconLocation = "$icone,0"
+$r.Save()
+
+# Rendre la memoire : eteint Linux et Android (demande d'abord si des fenetres y sont ouvertes).
+# Le nom porte ses accents par leur code : PowerShell 5.1 lit ce fichier en ANSI, les accents y seraient abimes.
+$libere = 'Lib' + [char]0xE9 + 'rer la m' + [char]0xE9 + 'moire'
+# Le premier jet du raccourci s'appelait sans accents : on retire cet ancien nom.
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Liberer la memoire.lnk') -ErrorAction SilentlyContinue
+$r = $coquille.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) "$libere.lnk"))
+$r.TargetPath = "$venv\Scripts\pythonw.exe"
+$r.Arguments = "`"$app\liberer_memoire.py`""
+$r.WorkingDirectory = $app
+$r.Description = 'Eteint Linux et Android pour rendre leur memoire a Windows'
+$r.IconLocation = "$icone,0"
+$r.Save()
+
+# L'entretien des trois mondes : sauvegarde d'Ubuntu, mises a jour d'Ubuntu et de Windows.
+$r = $coquille.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Entretien de S.lnk'))
+$r.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$r.Arguments = "-NoProfile -ExecutionPolicy RemoteSigned -File `"$app\entretien.ps1`""
+$r.WorkingDirectory = $app
+$r.Description = "Sauvegarde Ubuntu, met a jour Ubuntu et les programmes Windows"
 $r.IconLocation = "$icone,0"
 $r.Save()
 

@@ -1,0 +1,72 @@
+#!/bin/sh
+# Ouvre un lien ou un fichier avec le programme que WINDOWS y associe : une
+# adresse web s'ouvre dans le navigateur de Windows (S-Web). Sert aussi de
+# « wslview » et de « xdg-open », pour les programmes Linux qui les appellent.
+#
+# CE QUI EST REFUSE, ET C'EST VOULU : un programme Linux ne doit pas pouvoir
+# lancer un programme Windows en demandant « ouvre ceci ». Sont donc refuses :
+#   - les adresses qui ne sont pas http, https, mailto ou file ;
+#   - les fichiers qui s'executent sous Windows (.exe, .bat, .ps1, .lnk...) ;
+#   - tout ce qui contient un guillemet ou un caractere de controle.
+# S'il faut vraiment les ouvrir, c'est un geste de l'utilisateur, pas d'un programme.
+#
+# Essai sans rien ouvrir : S_OUVRIR_ESSAI=1 affiche ce qui serait lance.
+
+cd /mnt/c 2>/dev/null || true
+
+[ "$#" -ge 1 ] || { echo "usage : ${0##*/} adresse-ou-fichier" >&2; exit 2; }
+
+explorateur=$(command -v explorer.exe 2>/dev/null || echo /mnt/c/Windows/explorer.exe)
+code=0
+
+refuser() { echo "${0##*/} : refuse ($1)" >&2; code=1; }
+
+for cible in "$@"; do
+  case "$cible" in -*) continue ;; esac
+
+  propre=$(printf '%s' "$cible" | LC_ALL=C tr -d '[:cntrl:]"')
+  [ "$propre" = "$cible" ] || { refuser "caractere interdit"; continue; }
+
+  # file://... devient un chemin.
+  case "$cible" in
+    file://*)
+      cible=$(python3 -c 'import sys, urllib.parse as u; print(u.unquote(u.urlparse(sys.argv[1]).path))' "$cible") ;;
+  esac
+
+  # Un chemin de Windows (C:\...) devient un chemin d'ici : il passe alors par
+  # les memes controles que les autres, la liste des fichiers refuses comprise.
+  case "$cible" in
+    [a-zA-Z]:[/\\]*)
+      cible=$(wslpath -u "$cible" 2>/dev/null) || { refuser "chemin non converti"; continue; } ;;
+  esac
+
+  case "$cible" in
+    http://*|https://*|HTTP://*|HTTPS://*|mailto:*|MAILTO:*)
+      lien="$cible" ;;
+    [a-zA-Z]*:*)
+      refuser "adresse non permise : ${cible%%:*}"; continue ;;
+    *)
+      lien="" ;;
+  esac
+
+  if [ -z "$lien" ]; then
+    chemin=$(realpath -- "$cible" 2>/dev/null) || { refuser "introuvable"; continue; }
+    [ -e "$chemin" ] || { refuser "introuvable"; continue; }
+    minuscule=$(printf '%s' "$chemin" | tr 'A-Z' 'a-z')
+    case "$minuscule" in
+      *.exe|*.com|*.bat|*.cmd|*.msi|*.msc|*.ps1|*.psm1|*.ps1xml|*.vbs|*.vbe|*.js|*.jse|*.wsf|*.wsh|\
+      *.lnk|*.scr|*.jar|*.hta|*.reg|*.cpl|*.url|*.pif|*.application|*.gadget|*.appref-ms|*.chm)
+        refuser "type de fichier qui s'execute"; continue ;;
+    esac
+    lien=$(wslpath -w "$chemin") || { refuser "chemin non converti"; continue; }
+  fi
+
+  if [ -n "$S_OUVRIR_ESSAI" ]; then
+    printf 'ouvrirait : %s\n' "$lien"          # printf : echo mange les « \ » de Windows
+  else
+    "$explorateur" "$lien" >/dev/null 2>&1
+    # explorer.exe rend 1 meme quand il a reussi : son code ne veut rien dire.
+  fi
+done
+
+exit "$code"

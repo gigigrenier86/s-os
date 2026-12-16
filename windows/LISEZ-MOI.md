@@ -25,7 +25,7 @@ point de restauration est créé avant les changements.
     -Sauf a,b              passe ces étapes
 
 Étapes, dans l'ordre : `alleger`, `python`, `vivaldi`, `s-web`, `wsl`, `wslconfig`,
-`ubuntu-outils`, `android`, `partage`, `constellation`. Journal :
+`ubuntu-outils`, `ubuntu-liens`, `android`, `partage`, `constellation`. Journal :
 `%LOCALAPPDATA%\S\tout-installer.log`.
 
 Il ne fait pas, et le dit à la fin : télécharger l'archive d'Android (étape 3 plus
@@ -43,6 +43,8 @@ bas), installer F-Droid et Aurora Store, activer « Share user folders ».
 | `restauration.ps1` | Crée un point de restauration Windows | admin |
 | `deepseek.ps1` | Deuxième avis DeepSeek (clé dans `DEEPSEEK_API_KEY`) | utilisateur |
 | `partage.ps1` | Le dossier commun à Windows, Linux et Android | utilisateur |
+| `entretien.ps1` | Sauvegarde d'Ubuntu, mises à jour d'Ubuntu et de Windows (voir plus bas) | utilisateur |
+| `linux\installer-linux.sh` | Dans Ubuntu : liens et notifications vers Windows | root dans Ubuntu |
 
 Lancement :
 
@@ -53,11 +55,16 @@ Des fichiers téléchargés par le navigateur peuvent être bloqués : `Unblock-
 ## Étapes faites à la main
 
 1. **Vivaldi** : l'installer avant `installer-s-web.ps1`, puis le choisir comme navigateur par défaut.
-2. **WSL** : `wsl --install`, redémarrer. Limiter la mémoire avec `%USERPROFILE%\.wslconfig` :
+2. **WSL** : `wsl --install`, redémarrer. Limiter la mémoire avec `%USERPROFILE%\.wslconfig`
+   (l'étape `wslconfig` de `tout-installer.ps1` le fait, et ajoute la ligne qui manque à un
+   fichier existant sans toucher au reste) :
 
        [wsl2]
        memory=3GB
        processors=4
+
+       [experimental]
+       autoMemoryReclaim=gradual
 
 3. **Android** : télécharger dans [WSABuilds](https://github.com/MustardChef/WSABuilds) la version LTS 8
    `WSA_2407.40000.4.0_x64_Release-Nightly-NoGApps-NoAmazon.7z`, vérifier son empreinte, la décompresser
@@ -83,6 +90,62 @@ et choisir `Partage`. **Sans ce dernier geste, Android voit tout le dossier
 personnel.** Redémarrer Android ensuite. Android ne montre pas les fichiers
 `.exe`.
 
+## Linux et Windows qui se parlent
+
+L'étape `ubuntu-liens` (`linux\installer-linux.sh`, sans danger à relancer) pose dans
+Ubuntu trois petites pièces, pour que Linux ne soit pas un monde à part :
+
+- **Les liens s'ouvrent dans Windows.** Un lien ou un fichier ouvert depuis Linux
+  (`xdg-open`, `wslview`, `$BROWSER`) passe par `s-ouvrir-windows` et s'ouvre avec le
+  programme par défaut de Windows (ici, S-Web). Seuls les liens `http`, `https` et
+  `mailto` et les fichiers passent ; les autres genres de lien et les programmes
+  (`.exe`, `.bat`, `.ps1`, `.lnk`…) sont refusés.
+- **Les notifications de Linux arrivent dans la bulle de Constellation** (3 secondes).
+  `s-notifier` répond à la place d'un serveur de notifications : `notify-send` et les
+  programmes Linux y déposent leur message, que Constellation montre. Le texte est
+  montré tel quel (aucune balise n'est interprétée). Il ne s'allume qu'au premier
+  message et s'éteint après une minute sans rien.
+- **Les notifications d'Android** passent par Windows comme celles de n'importe quel
+  programme : elles arrivent dans la bulle si Windows les reçoit. **Pas vérifié en
+  direct** : Android y est bien inscrit comme source, mais aucune notification n'a été
+  vue (il faudrait le mode développeur, laissé éteint).
+
+Limites : si Constellation ne tourne pas, les messages de Linux sont perdus (ils
+expirent après 15 secondes) ; ni boutons, ni images, ni son venant de Linux ; `wslu`
+n'existe pas pour Ubuntu 26.04, d'où ces scripts maison.
+
+## La mémoire : Linux et Android sur 8 Go
+
+Mesuré sur cette machine (8 Go) : au repos 3,4 Go libres ; Linux seul ~1,1 Go ; avec
+Android démarré, il ne reste que ~0,4 Go libres pendant la première minute (Android
+seul en prend 1,7 Go), puis ça redescend (Linux 0,3 Go, Android 0,8 Go, 2 Go libres) grâce
+à `autoMemoryReclaim=gradual`, qui rend à Windows la mémoire que Linux n'utilise plus.
+Le plafond de 3 Go de Linux n'a pas bougé : il n'a jamais dépassé 1,1 Go. La mémoire
+d'Android ne se règle pas depuis `.wslconfig`.
+
+Pour tout rendre d'un coup : **« Libérer la mémoire »** (dans le menu Démarrer). Il éteint Linux et Android ; si l'un d'eux a une fenêtre ouverte, il
+demande d'abord (réponse par défaut : Non, ce qui n'est pas enregistré serait perdu).
+Mesuré : de 0,7 à 3,8 Go libres avec Linux et Android ouverts. `liberer_memoire.py
+--verifier` dit seulement ce qu'il ferait.
+
+## L'entretien des trois mondes
+
+**« Entretien de S »** (menu Démarrer) ou `entretien.ps1` fait, dans l'ordre :
+
+1. une **sauvegarde d'Ubuntu** (`wsl --export`) dans `%USERPROFILE%\Sauvegardes-S`, après avoir
+   vérifié la place (1,2 fois la taille du disque d'Ubuntu + 1 Go) ; elle garde les
+   deux dernières. Elle saute si Linux est ouvert (sauf `-Forcer`) ;
+2. les **mises à jour d'Ubuntu** (`apt update`, puis `upgrade`) ;
+3. les **mises à jour des programmes Windows** (`winget upgrade --all`).
+
+    -Verifier          ne change rien, dit ce qui serait fait (la liste des paquets d'Ubuntu est rafraîchie)
+    -SansSauvegarde, -SansUbuntu, -SansWinget   saute une étape
+    -Garder 2          nombre de sauvegardes gardées
+    -Dossier <chemin>  autre dossier de sauvegarde
+
+Android n'est ni sauvegardé ni mis à jour par ce script : WSABuilds ne reçoit plus de
+mises à jour, et ses applications se mettent à jour par F-Droid.
+
 ## Limites
 
 - WSABuilds est communautaire, basé sur Android 13, sans mises à jour de sécurité de Microsoft.
@@ -93,4 +156,10 @@ personnel.** Redémarrer Android ensuite. Android ne montre pas les fichiers
   (`partage`) a été refaite pour de vrai. **Jamais essayés** : les installations
   par winget, l'installation de WSL et d'Ubuntu sur un Windows neuf, l'autorisation
   administrateur (UAC) et la reprise après redémarrage.
+- `entretien.ps1` : essayés pour de vrai, la sauvegarde d'Ubuntu (1,5 Go, relue, rotation
+  comprise) et `-Verifier`. **Jamais essayés** : `apt upgrade` et `winget upgrade --all` pour
+  de vrai (ce jour-là, 199 paquets d'Ubuntu et 2 programmes Windows attendaient une mise à
+  jour), et une restauration depuis la sauvegarde (`wsl --import`).
+- « Libérer la mémoire » : essayé avec Linux seul et avec Linux + Android (les deux se
+  sont éteints), réponses Oui et Non de la boîte comprises.
 - Les fonctions propres de l'image bootc (lanceurs, menu, outils) ne sont pas encore portées.

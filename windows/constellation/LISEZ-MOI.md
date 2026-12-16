@@ -114,6 +114,36 @@ Ne sont pas portés : les boutons « Répondre » et les champs de saisie (ils
 s'activent dans le programme, hors de portée), le son, les images, ce qui est
 arrivé avant le démarrage de Constellation.
 
+**Les notifications de Linux (WSL) arrivent dans la même bulle.** Dans Ubuntu,
+`s-notifier` tient la place d'un serveur de notifications (`notify-send` et les
+programmes Linux lui parlent) et dépose chaque message, en petit fichier, dans
+`%LOCALAPPDATA%\S\constellation\notifications-recues`. Constellation le lit à chaque
+passage de sa minuterie (`messages_s.py`, appelé par `notifications.py`) : même
+bulle, mêmes 3 secondes. Un message qui en remplace un autre (même programme, même
+identifiant) reprend sa bulle. Le texte est montré tel quel : le titre, le texte et le
+nom du programme sont en texte brut (`Text.PlainText`, ajouté par `porter()`), donc
+une balise `<b>` ou `<img>` venue de Linux s'affiche en lettres, sans effet. Au plus 20
+messages par 10 secondes ; les plus vieux que 15 secondes sont jetés. Si
+Constellation ne tourne pas, les messages de Linux sont perdus. Les notifications
+d'Android passent par la base de Windows comme les autres (non vues en direct).
+
+Le même dossier sert à d'autres messages de S : « Libérer la mémoire » et l'entretien
+y déposent leur bilan.
+
+## Libérer la mémoire, et l'entretien
+
+Deux raccourcis du menu Démarrer sont posés par `installer.ps1` :
+
+- **Libérer la mémoire** (`liberer_memoire.py`) éteint Linux (`wsl --shutdown`) et
+  Android (`WsaClient /shutdown`). Si une fenêtre de Linux ou d'Android est ouverte, il
+  demande d'abord, et la réponse par défaut est « Non ». Il dit ensuite combien de
+  mémoire est rendue, par la bulle si Constellation tourne, sinon par une boîte.
+  `--oui` ne demande rien, `--verifier` dit seulement ce qu'il ferait. Codes de
+  sortie : 0 fait, 1 refusé, 2 n'a pas pu tout éteindre.
+- **Entretien de S** (`entretien.ps1`, copié à côté de l'application) : sauvegarde
+  d'Ubuntu, mises à jour d'Ubuntu, mises à jour de Windows. Détail dans
+  `windows\LISEZ-MOI.md`.
+
 **Les bandeaux de Windows sont cachés pendant que Constellation tourne** : sinon
 Windows montrerait le sien, en bas à droite, 5 secondes ou plus, en plus de la
 bulle (`bandeaux_windows.py`). C'est la case « Afficher les bannières de
@@ -156,6 +186,9 @@ associe.
 | `fenetres.py`, `win32.py` | fenêtres ouvertes et appels à Windows |
 | `reglages.py` | réglages rapides |
 | `notifications.py` | les notifications de Windows, montrées par la bulle de S |
+| `messages_s.py` | la boîte aux lettres des messages de Linux et de S (`notifications-recues`) |
+| `liberer_memoire.py` | éteint Linux et Android pour rendre leur mémoire |
+| `entretien.ps1` | (copié de `windows\`) sauvegarde et mises à jour des trois mondes |
 | `bandeaux_windows.py` | cache les bandeaux de Windows, les rend à la sortie |
 | `materiel.py` | son et luminosité |
 | `glisser.py` | fichier glissé sur une icône |

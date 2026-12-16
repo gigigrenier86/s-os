@@ -65,7 +65,25 @@ function Fichiers-De-Constellation {
     $paires += , @($f.FullName, (Join-Path "$app\glyphes" $f.Name))
   }
   $paires += , @("$depot\files\usr\bin\s-constellation", "$app\s-constellation")
+  $paires += , @((Join-Path $PSScriptRoot 'entretien.ps1'), "$app\entretien.ps1")
   return $paires
+}
+
+# Les petits outils de Linux (windows\linux) sont-ils dans Ubuntu, et identiques à ceux du dépôt ?
+function Liens-Linux-A-Jour {
+  if (-not ((Distributions) -contains 'Ubuntu')) { return $false }
+  $src = Join-Path $PSScriptRoot 'linux'
+  $voulu = @{}
+  foreach ($p in @(@('s-ouvrir-windows', 's-ouvrir-windows'), @('s-notifier.py', 's-notifier'))) {
+    $voulu["/usr/local/bin/$($p[1])"] = (Get-FileHash (Join-Path $src $p[0]) -Algorithm SHA256).Hash.ToLower()
+  }
+  $lu = @(& wsl.exe -d Ubuntu --exec sh -c 'sha256sum /usr/local/bin/s-ouvrir-windows /usr/local/bin/s-notifier 2>/dev/null; command -v notify-send >/dev/null 2>&1 && echo notify-send-present' 2>$null)
+  if ($lu -notcontains 'notify-send-present') { return $false }
+  foreach ($chemin in $voulu.Keys) {
+    $ligne = $lu | Where-Object { $_ -match [regex]::Escape($chemin) + '$' } | Select-Object -First 1
+    if (-not $ligne -or ($ligne -split '\s+')[0] -ne $voulu[$chemin]) { return $false }
+  }
+  return $true
 }
 
 function Applications-A-Retirer {
@@ -110,9 +128,25 @@ $etapes = @(
        if (-not ((Distributions) -contains 'Ubuntu')) { $script:redemarrer = $true }
      } },
   @{ Id = 'wslconfig'; Admin = $false
-     Nom = "Limite de mémoire de Linux (3 Go, 4 processeurs)"
-     Fait = { Test-Path $wslconfig }
-     Faire = { Set-Content $wslconfig -Encoding ascii -Value "[wsl2]`r`nmemory=3GB`r`nprocessors=4" } },
+     Nom = "Mémoire de Linux : limite de 3 Go, 4 processeurs, et mémoire rendue à Windows quand Linux se repose"
+     Fait = { (Test-Path $wslconfig) -and ((Get-Content $wslconfig -Raw) -match '(?im)^\s*autoMemoryReclaim\s*=\s*gradual\s*$') }
+     Faire = {
+       if (-not (Test-Path $wslconfig)) {
+         Set-Content $wslconfig -Encoding ascii -Value "[wsl2]`r`nmemory=3GB`r`nprocessors=4`r`n`r`n[experimental]`r`nautoMemoryReclaim=gradual"
+         return
+       }
+       # Un fichier qui existe déjà garde ses réglages : on ne fait qu'ajouter la ligne qui manque.
+       $lignes = @(Get-Content $wslconfig)
+       if (-not ($lignes -match '(?i)^\s*autoMemoryReclaim\s*=')) {
+         $i = [array]::FindIndex($lignes, [Predicate[string]]{ param($l) $l -match '(?i)^\s*\[experimental\]\s*$' })
+         if ($i -ge 0) { $lignes = $lignes[0..$i] + 'autoMemoryReclaim=gradual' + $lignes[($i + 1)..($lignes.Count - 1)] }
+         else { $lignes += '', '[experimental]', 'autoMemoryReclaim=gradual' }
+         Set-Content $wslconfig -Encoding ascii -Value $lignes
+       }
+       else {
+         Set-Content $wslconfig -Encoding ascii -Value ($lignes -replace '(?i)^\s*autoMemoryReclaim\s*=.*$', 'autoMemoryReclaim=gradual')
+       }
+     } },
   @{ Id = 'ubuntu-outils'; Admin = $false
      Nom = "Outils Linux : Mousepad et x11-apps"
      Fait = { ((Distributions) -contains 'Ubuntu') -and
@@ -120,6 +154,15 @@ $etapes = @(
      Faire = {
        if (-not ((Distributions) -contains 'Ubuntu')) { return @{ Note = 'après le redémarrage de Windows (Ubuntu n''est pas encore là)' } }
        & wsl.exe -d Ubuntu --exec sh -c 'apt-get update && apt-get install -y mousepad x11-apps' | Out-Host
+     } },
+  @{ Id = 'ubuntu-liens'; Admin = $false
+     Nom = "Liens et notifications de Linux vers Windows (navigateur de Windows, bulle de Constellation)"
+     Fait = { Liens-Linux-A-Jour }
+     Faire = {
+       if (-not ((Distributions) -contains 'Ubuntu')) { return @{ Note = 'après le redémarrage de Windows (Ubuntu n''est pas encore là)' } }
+       $script = (& wsl.exe -d Ubuntu --exec wslpath -u (Join-Path $PSScriptRoot 'linux\installer-linux.sh')) | Select-Object -First 1
+       & wsl.exe -d Ubuntu --exec sh $script | Out-Host
+       if ($LASTEXITCODE -ne 0) { throw "installer-linux.sh a rendu le code $LASTEXITCODE" }
      } },
   @{ Id = 'android'; Admin = $true
      Nom = "Android (WSABuilds)"
@@ -149,7 +192,7 @@ $Seulement = @($Seulement | ForEach-Object { $_ -split ',' } | Where-Object { $_
 $Sauf = @($Sauf | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Seulement) { $etapes =@($etapes | Where-Object { $Seulement -contains $_.Id }) }
 if ($Sauf) { $etapes = @($etapes | Where-Object { $Sauf -notcontains $_.Id }) }
-if (-not $etapes) { Write-Host "Aucune étape ne correspond. Étapes : alleger, python, vivaldi, s-web, wsl, wslconfig, ubuntu-outils, android, partage, constellation"; return }
+if (-not $etapes) { Write-Host "Aucune étape ne correspond. Étapes : alleger, python, vivaldi, s-web, wsl, wslconfig, ubuntu-outils, ubuntu-liens, android, partage, constellation"; return }
 
 function Etat($e) {
   try { if (& $e.Fait) { return 'fait' } else { return 'a faire' } } catch { return 'a faire' }
