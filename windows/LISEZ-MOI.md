@@ -160,6 +160,16 @@ proposé en amont (merge request !604), mais sa présence dans une version publi
 confirmée, et F-Droid n'a pas de version plus récente que la 4.8.4. Sans application Google
 Play installée, il n'y a rien à perdre : les mises à jour se font par F-Droid.
 
+**Aurora 4.8.5 installée le 2026-12-15** (F-Droid la range en « bêta » : dans F-Droid 2.0 elle
+n'apparaît pas en « mise à jour » ; il faut ouvrir la fiche d'Aurora, déplier « Versions »,
+choisir 4.8.5 puis « Install »). Android demande alors d'autoriser F-Droid à installer des
+applications, puis « Update ». Essayé ensuite : onglet Updates, « Check for updates », Games
+et Apps, environ 50 s sans plantage, là où la 4.8.4 plantait à chaque fois sur ces gestes.
+**Ce n'est pas une preuve** que le bug est réglé : il dépend de ce que Google renvoie. Les
+plantages d'Aurora se comptent dans le logcat d'Android
+(`%LOCALAPPDATA%\Packages\MicrosoftCorporationII.WindowsSubsystemForAndroid_*\LocalState\diagnostics\logcat`,
+lignes `am_crash` avec `com.aurora.store`).
+
 **Mémoire (8 Go) :** Android (~1,7 Go) et Linux (~1,1 Go) ensemble, avec une mise à jour
 de Windows, c'est le pic mesuré (0,4 Go libres pendant la première minute). Si la machine
 rame, `-SansAndroid`. « Libérer la mémoire » éteint ensuite Linux et Android.
