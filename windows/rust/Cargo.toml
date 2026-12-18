@@ -8,6 +8,8 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# Les pieces internes (s-proto, s-boite, s-win) se declarent ici, sous
-# [workspace.dependencies], au moment ou du code s'en sert : Cargo signale
-# toute dependance inutilisee.
+# Les pieces internes se declarent ici au moment ou du code s'en sert : Cargo
+# signale toute dependance inutilisee. Aucune bibliotheque exterieure.
+[workspace.dependencies]
+s-proto = { path = "crates/s-proto" }
+s-boite = { path = "crates/s-boite" }

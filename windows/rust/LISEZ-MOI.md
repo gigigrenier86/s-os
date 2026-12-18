@@ -1,7 +1,24 @@
 # Les ponts de S en Rust
 
 Migration progressive des ponts entre Windows, Linux et Android. **Rien ici ne
-remplace encore quoi que ce soit** : les neuf pièces sont vides.
+remplace encore quoi que ce soit.** Écrits : `s-proto`, `s-boite` et
+`s-deposer` ; les six autres pièces sont vides.
+
+## `s-deposer`
+
+    s-deposer [--app NOM] [--urgence 1|2] [--] TITRE [CORPS]
+
+Il écrit un message dans la boîte aux lettres de la bulle. Code 0 : le fichier
+est écrit (pas forcément montré : sans Constellation, il expire après 15 s).
+Code 1 : l'écriture a échoué. Code 2 : demande mal formée, ou message sans titre
+ni corps — Python l'écrivait et le lecteur le jetait sans le montrer.
+
+**Comparé à `messages_s.py` le 2026-12-17** : onze cas (accents, émojis,
+guillemets, barres obliques inverses, caractères de contrôle, blancs, textes
+trop longs), mêmes entrées des deux côtés, relus par `messages_s.prendre()` :
+aucun écart. **Non vérifié : la bulle à l'écran**, Constellation ne tournait pas.
+
+Aucune bibliothèque extérieure : rien n'est téléchargé à la compilation.
 
 ## La règle
 
@@ -45,8 +62,10 @@ Il faut Rust (`rustup`, hôte `x86_64-pc-windows-msvc`), et pour produire des
 `.exe` les outils C++ de Microsoft (MSVC et le SDK Windows).
 
     cargo check --workspace --all-targets
+    cargo test --workspace
     cargo clippy --workspace --all-targets -- -D warnings
     cargo fmt --all --check
+    cargo build --release
 
 Si le dépôt est rangé dans un dossier au chemin très long, sortir les fichiers
 de compilation ailleurs avant de compiler :
