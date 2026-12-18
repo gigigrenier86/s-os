@@ -1,10 +1,9 @@
 # Les ponts de S en Rust
 
-Migration progressive des ponts entre Windows, Linux et Android. **Deux pièces
-sont en service, dans Ubuntu : `s-ouvrir` et `s-notifier`** (voir plus bas).
+Migration progressive des ponts entre Windows, Linux et Android. **Trois pièces
+sont en service : `s-ouvrir` et `s-notifier` dans Ubuntu, `s-garde` dans Windows** (voir plus bas).
 Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`, `s-notifier` et
-`s-garde` (ce dernier comparé, essayé en réel, **préparé pour le branchement,
-pas activé**) ; les trois
+`s-garde` (ce dernier comparé, essayé en réel, **branché le 2026-12-17**) ; les trois
 autres pièces sont vides.
 
 ## `s-ouvrir`
@@ -202,11 +201,12 @@ vraie clé des notifications :
 - `S_GARDE_RACINE` (essais) ne remplace le registre des bandeaux que par une clé
   sous `Software\S-essai\`.
 
-**Non vérifié :** un vrai plantage de Constellation, avec `s-garde` comme garde
-(`essais/essai-plantage-garde.ps1`). Les appels qui changent la barre
-(`ShowWindowAsync`, `ABM_SETSTATE`) ont, eux, été joués pour de vrai avec
-l'utilisateur (voir « Essais réels »). Le message qui bascule les icônes du bureau
-n'a été joué que sans changement d'état.
+**Vérifié en réel le 2026-12-17, avec l'utilisateur :** un vrai plantage de
+Constellation (tuée de force) avec `s-garde` comme garde (`essais/essai-plantage-garde.ps1`) :
+la barre revient, `s-garde` finit. Les appels qui changent la barre (`ShowWindowAsync`,
+`ABM_SETSTATE`) ont aussi été joués pour de vrai (voir « Essais réels »). **Non vérifié :**
+le message qui bascule les icônes du bureau n'a été joué que sans changement d'état ;
+la restauration des bandeaux n'a été comparée à Python que dans des clés d'essai.
 
 **Essais réels faits ensemble le 2026-12-17**, avec `essais/essai-reel-garde.ps1` :
 un faux processus que `s-garde` surveille, des appels qui partent pour de vrai,
@@ -217,7 +217,7 @@ Constellation** (`essais/essai-plantage-garde.ps1`, voir plus bas).
 
 Compiler : `cargo build --release -p s-garde`, depuis `windows/rust`.
 
-### Brancher `s-garde` (préparé, pas activé)
+### Brancher `s-garde` (en service depuis le 2026-12-17)
 
 **Ce qui est dans le dépôt.**
 - `constellation/garde.py` (nouveau) : lance `s-garde.exe` s'il est posé à côté de
