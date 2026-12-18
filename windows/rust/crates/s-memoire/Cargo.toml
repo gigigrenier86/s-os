@@ -5,4 +5,8 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+# Pas de bibliotheque exterieure : les appels de Windows sont declares a la main
+# (systeme.rs), le message pour la bulle passe par s-boite.
 [dependencies]
+s-boite.workspace = true
+s-proto.workspace = true

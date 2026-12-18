@@ -231,6 +231,10 @@ version = "0.1.0"
 [[package]]
 name = "s-memoire"
 version = "0.1.0"
+dependencies = [
+ "s-boite",
+ "s-proto",
+]
 
 [[package]]
 name = "s-notifier"

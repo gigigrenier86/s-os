@@ -3,8 +3,8 @@
 Migration progressive des ponts entre Windows, Linux et Android. **Trois pièces
 sont en service : `s-ouvrir` et `s-notifier` dans Ubuntu, `s-garde` dans Windows** (voir plus bas).
 Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`, `s-notifier` et
-`s-garde` (ce dernier comparé, essayé en réel, **branché le 2026-12-17**) ; les trois
-autres pièces sont vides.
+`s-garde` (ce dernier comparé, essayé en réel, **branché le 2026-12-17**) et `s-memoire` (comparé à Python, **pas encore essayé
+en réel ni branché**) ; les deux autres pièces sont vides.
 
 ## `s-ouvrir`
 
@@ -255,6 +255,57 @@ Au lancement suivant, Constellation reprend le garde Python. Rien d'autre à dé
 Rust qui est en service ; sinon il tue Constellation de force, attend jusqu'à 20 s
 que la barre revienne, vérifie que `s-garde` a fini et que les deux mémoires sont
 effacées, et rend la barre lui-même si ce n'est pas le cas.
+
+## `s-memoire`
+
+    s-memoire [--oui] [--verifier | --dry-run]
+
+Le remplaçant de `constellation/liberer_memoire.py` : il éteint Linux (`wsl.exe
+--shutdown`) et Android (`WsaClient.exe /shutdown`) pour rendre leur mémoire à
+Windows, puis dit combien de mémoire est rendue (bulle de Constellation si elle
+tourne, sinon boîte de Windows, sinon la console). Si une fenêtre Linux ou
+Android est ouverte, il demande d'abord, et la réponse par défaut est « Non ».
+Codes : 0 fait ou rien à faire, 1 refusé, 2 une machine ne s'éteint pas.
+Programme Windows sans fenêtre de console, 327 Ko, sans bibliothèque extérieure
+(il écrit dans la bulle par `s-boite`).
+
+- `--oui` ne pose pas la question.
+- `--dry-run` (ou `--verifier`, le nom de l'ancien script) ne demande rien et
+  n'éteint rien : il dit ce qu'il éteindrait, quelles fenêtres sont ouvertes, la
+  mémoire libre, et en plus si Constellation est ouverte, si `WsaClient.exe` est là
+  et les commandes qui partiraient. Lancé depuis un terminal, il y écrit.
+
+**Ce qui est remplacé : le script seulement.** `liberer_memoire.py` reste **intact**,
+et le raccourci « Libérer la mémoire » du menu Démarrer lance toujours lui.
+`s-memoire` n'est pas posé ni branché.
+
+**Comparé à Python le 2026-12-17**, sans rien éteindre :
+
+- **`main()` : 10 096 scénarios**, un faux Windows des deux côtés (processus,
+  mémoire, boîtes, arrêts) : mêmes appels dans le même ordre, mêmes textes, même
+  code de sortie. Cas : toutes les combinaisons de Linux et Android éteints, allumés
+  ou avec fenêtre, tous les drapeaux (`--oui`, `--verifier`), Constellation ouverte
+  ou non, console ou non, réponse Oui ou Non, machine qui reste allumée, mémoire
+  qui baisse. Le banc échoue bien quand on casse le Rust (trois mutations essayées).
+- **La mise en forme des Mo et Go : 205 003 valeurs**, identiques (dont les
+  arrondis à mi-chemin, 1,25 Go → « 1,2 Go »).
+- **L'attente des arrêts** : essayée avec de vraies petites commandes (une qui finit,
+  une qui traîne et qui est tuée à la limite, une qui n'existe pas).
+- **`--dry-run` sur la vraie machine**, en lecture seule : mêmes constats que
+  `liberer_memoire.py --verifier` (Android allumé avec fenêtre, mémoire libre 1,2 Go).
+
+**Différences voulues :**
+- Une option inconnue est refusée (code 2) : l'ancien script l'ignorait, et
+  `--verifer` aurait éteint pour de vrai.
+- Si une commande d'arrêt ne démarre pas, `s-memoire` continue et dit ensuite que la
+  machine ne s'éteint pas (code 2) ; Python s'arrêtait sur une erreur sans rien dire.
+
+**Non vérifié :** les vrais arrêts (`wsl --shutdown`, `WsaClient /shutdown`) lancés
+par `s-memoire`, la boîte de question de Windows, le message dans la bulle, et la
+mesure de mémoire rendue. Ça se fait avec l'utilisateur (fenêtres fermées et
+enregistrées d'abord), comme pour `s-garde`.
+
+Compiler : `cargo build --release -p s-memoire`, depuis `windows/rust`.
 
 ## `s-deposer`
 
