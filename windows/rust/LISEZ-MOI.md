@@ -1,8 +1,41 @@
 # Les ponts de S en Rust
 
 Migration progressive des ponts entre Windows, Linux et Android. **Rien ici ne
-remplace encore quoi que ce soit.** Écrits : `s-proto`, `s-boite` et
-`s-deposer` ; les six autres pièces sont vides.
+remplace encore quoi que ce soit.** Écrits : `s-proto`, `s-boite`,
+`s-deposer` et `s-ouvrir` ; les cinq autres pièces sont vides.
+
+## `s-ouvrir`
+
+    s-ouvrir [--dry-run] adresse-ou-fichier...
+
+Les refus de `linux/s-ouvrir-windows`, qui reste en place ; un essai compare la
+liste des fichiers exécutables aux deux endroits. `--dry-run` (ou
+`S_OUVRIR_ESSAI=1`) dit ce qui serait ouvert sans rien ouvrir.
+
+Deux différences voulues avec le script :
+
+- **Les points et espaces à la fin d'un nom sont retirés avant de juger
+  l'extension.** Windows les ignore : `x.exe.` ou un `.ps1` suivi d'un espace y
+  désignent `x.exe` et `x.ps1` (lu sur des fichiers texte ; rien n'a été
+  exécuté). Le script les laisse passer.
+- Un chemin relatif part du dossier où l'on se trouve. Le script change de
+  dossier avant de le lire et répond « introuvable ».
+
+Un nom comme `notes.txt.` passe encore : Windows ouvrira alors `notes.txt`, son
+voisin sans le point.
+
+**Comparé au script le 2026-12-17 dans WSL2**, binaire `musl` compilé depuis
+Windows (642 Ko, lié statiquement), 34 cas : 28 réponses identiques, 6
+différentes, toutes dues aux deux points ci-dessus. Essais à blanc sans aucun
+appel à `explorer.exe` ; puis le vrai chemin d'ouverture contre un faux
+`explorer.exe`, qui a reçu le lien et le fichier permis, et pas le programme.
+**Jamais fait : une ouverture réelle dans Windows.** Le binaire n'est pas
+installé dans Ubuntu.
+
+    rustup target add x86_64-unknown-linux-musl
+    cargo build --release -p s-ouvrir --target x86_64-unknown-linux-musl
+
+Depuis `windows/rust` : `.cargo/config.toml` y désigne le lieur.
 
 ## `s-deposer`
 
