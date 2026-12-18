@@ -2,8 +2,9 @@
 
 Migration progressive des ponts entre Windows, Linux et Android. **Deux pièces
 sont en service, dans Ubuntu : `s-ouvrir` et `s-notifier`** (voir plus bas).
-Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir` et `s-notifier` ; les
-quatre autres pièces sont vides.
+Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`, `s-notifier` et
+`s-garde` (ce dernier comparé et testé, **pas encore branché**) ; les trois
+autres pièces sont vides.
 
 ## `s-ouvrir`
 
@@ -133,6 +134,86 @@ l'est, pas l'affichage) ; le comportement après un redémarrage complet de WSL.
 télécharger 21 paquets pour le programme Linux (`Cargo.lock` fige leurs
 versions), et d'autres pour Windows, qui ne les compile pas : `s-notifier` n'y
 fait que ses vérifications. À mettre à jour à la main.
+
+## `s-garde`
+
+    s-garde PID MEMOIRE_BARRE [MEMOIRE_BANDEAUX]
+    s-garde --dry-run [PID [MEMOIRE_BARRE [MEMOIRE_BANDEAUX]]]
+    s-garde --rendre-maintenant MEMOIRE_BARRE [MEMOIRE_BANDEAUX]
+
+Le gardien de `constellation/barre_windows.py`, avec les mêmes arguments : il
+attend la fin du processus PID (Constellation, plantage compris), puis rend la
+barre de Windows, les icônes du bureau et, si le troisième argument est donné,
+les bandeaux de notification. Programme Windows, **sans fenêtre de console** (il
+tourne en fond comme `pythonw`), sans aucune bibliothèque extérieure : les
+vingt-deux appels de Windows dont il a besoin sont déclarés à la main. 280 Ko.
+
+- `--dry-run` ne cache ni ne change rien : il dit si Constellation est ouverte
+  (le verrou `S.Constellation`, ouvert sans être créé), l'état de la barre et
+  des icônes, ce que contient la mémoire, et ce que le garde ferait. Sans
+  argument, il lit les fichiers de Constellation dans `LOCALAPPDATA`. Il écrit
+  dans la console qui l'a lancé, mais PowerShell n'attend pas un programme sans
+  fenêtre : le texte arrive après le retour de l'invite. `| Out-String` règle ça.
+- `--rendre-maintenant` rend tout de suite, sans attendre. Refusé (code 3) tant
+  que Constellation est ouverte, sauf `--meme-si-ouvert`, réservé aux essais.
+
+**Ce qui est remplacé : le garde seulement.** `barre_windows.py` reste
+**intact** et reste la bibliothèque que `constellation.py` et `habillage.py`
+importent (`cacher`, `rendre`, `garder_cachee`, `visible`). Constellation lance
+toujours le garde Python : rien n'a été branché.
+
+**Comparé à Python le 2026-12-17**, sans jamais toucher à la vraie barre ni à la
+vraie clé des notifications :
+
+- **La barre : 3 078 scénarios**, des faux appels Windows des deux côtés (Python
+  joue `rendre()` contre un faux `user32`, le Rust contre sa propre interface) :
+  les mêmes appels dans le même ordre, et la mémoire effacée ou gardée de la même
+  façon. Cas : plusieurs barres, icônes sous `Progman` ou `WorkerW`, extinction de
+  Windows, 39 contenus de mémoire (vide, un seul mot, signes, soulignés, nombres
+  qui débordent). Le banc échoue si on casse le Rust (essayé deux fois).
+- **Les bandeaux : 1 500 scénarios**, le vrai binaire contre Python dans deux
+  clés d'essai du registre (`Software\S-essai\`, effacée ensuite) : mêmes clés,
+  mêmes valeurs, même fichier de mémoire. Cas : valeur d'origine ou absente, clés
+  créées par S à effacer de la plus basse à la plus haute, clé où Windows a écrit
+  depuis, ancien format, fichier invalide, clé répétée, valeurs impossibles (là où
+  Python s'arrête, le Rust s'arrête au même endroit, mémoire gardée). Le banc a
+  trouvé une vraie différence d'ordre (Python crée la clé avant de lire la
+  valeur) : corrigée.
+- **L'attente, pour de vrai** : le garde attend un vrai processus et ne rend rien
+  avant sa fin ; il rend tout de suite si le processus n'existe plus ; tué avant
+  la fin, il ne rend rien ; des arguments faux donnent le code 2.
+- **`--dry-run` contre le vrai Constellation**, en lecture seule : mêmes constats
+  que Python (1 barre, 0 visible, état 1, icônes masquées), fichiers de mémoire
+  et barre inchangés après.
+
+**Différences voulues ou connues :**
+
+- Un nom de programme vide, ou avec `\0 * ? " < > |`, ou qui commence ou finit par
+  `\`, est refusé : la mémoire est un fichier ordinaire, il ne doit pas faire
+  créer n'importe quelle clé. Ceux que S a notés ont tous passé ce filtre.
+- Seuls les chiffres ASCII sont reconnus dans la mémoire de la barre (Python
+  accepte aussi d'autres alphabets). Un fichier qui n'est pas de l'UTF-8 est lu
+  avec des caractères de remplacement.
+- Le garde de Python lit sa mémoire dans l'encodage de la machine, les essais
+  dans l'UTF-8 (`-X utf8`) : même résultat tant que le fichier est ASCII, ce que
+  Constellation écrit.
+- `S_GARDE_RACINE` (essais) ne remplace le registre des bandeaux que par une clé
+  sous `Software\S-essai\`.
+
+**Non vérifié, et c'est l'essentiel :** les appels qui **changent** la vraie
+barre (`ShowWindowAsync`, `ABM_SETSTATE`, et le message qui bascule les icônes)
+n'ont été joués que contre de faux appels : les essayer pour de vrai montre la
+barre. Le seul appel d'écriture joué pour de vrai est un message sans effet
+(`WM_NULL`) au bureau. Pas essayé non plus : un vrai plantage de Constellation.
+
+**Pour brancher (prévu, pas fait) :** `constellation.py` prendrait `s-garde.exe`
+s'il est posé à côté de lui, sinon le garde Python ; le retour en arrière serait
+alors de renommer ce fichier. Avant cela, un essai ensemble : Constellation
+fermée, la barre visible, une mémoire fabriquée avec l'état actuel de la barre,
+et `s-garde` qui surveille un faux processus. Tous les appels partent pour de
+vrai et rien ne bouge.
+
+Compiler : `cargo build --release -p s-garde`, depuis `windows/rust`.
 
 ## `s-deposer`
 

@@ -5,4 +5,5 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+# Aucune dependance : le garde doit peser le moins possible.
 [dependencies]
