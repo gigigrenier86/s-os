@@ -6,3 +6,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+s-proto.workspace = true
+
+# D-Bus n'existe que dans Ubuntu : rien a compiler de plus pour Windows.
+[target.'cfg(unix)'.dependencies]
+s-boite.workspace = true
+zbus.workspace = true

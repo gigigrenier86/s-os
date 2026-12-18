@@ -2,8 +2,8 @@
 
 Migration progressive des ponts entre Windows, Linux et Android. **Une seule
 pièce est en service : `s-ouvrir`, dans Ubuntu** (voir plus bas). Écrits :
-`s-proto`, `s-boite`, `s-deposer` et `s-ouvrir` ; les cinq autres pièces sont
-vides.
+`s-proto`, `s-boite`, `s-deposer`, `s-ouvrir` et `s-notifier` (ce dernier
+comparé, pas installé) ; les quatre autres pièces sont vides.
 
 ## `s-ouvrir`
 
@@ -56,6 +56,52 @@ Compiler le binaire :
 
 Depuis `windows/rust` : `.cargo/config.toml` y désigne le lieur.
 
+## `s-notifier`
+
+Dans Ubuntu : prend le nom `org.freedesktop.Notifications` sur le bus de
+session, et dépose chaque notification dans la boîte aux lettres de la bulle.
+Remplacera `linux/s-notifier.py`, qui **reste en place et en service**. Il
+démarre à la première notification (activation D-Bus) et s'arrête après 60 s
+sans appel.
+
+    s-notifier --dossier       dit où il déposerait, sans rien écrire
+
+`S_NOTIFIER_DOSSIER=<dossier>` : dépose là et ne demande rien à Windows (pour
+les essais).
+
+**Comparé à l'ancien script le 2026-12-17 dans WSL2**, chacun sur son propre bus
+privé, qui ne connaît aucun service installé, et dans un dossier d'essai : aucune
+bulle. Le binaire `musl` fait 3,2 Mo.
+
+- 64 lignes de réponses (numéros rendus, capacités, erreurs, description
+  D-Bus) et 46 fichiers écrits : **identiques**. Cas : balises et codes HTML,
+  caractères de contrôle, textes trop longs, application vide, message vide,
+  urgences de tous types, remplacement, rafale de 25 (20 montrées, numéros
+  rendus aux 5 autres), reprise après la fenêtre de 10 s, nettoyage d'un fichier
+  de 5 minutes.
+- Le nettoyage du texte (retrait des balises, puis `html.unescape`) : **27 223
+  cas** fabriqués par Python, dont les 2 231 noms HTML5, tous identiques. La
+  table vient de Python (`generer_entites.py`) : aucun paquet de plus.
+- Arrêt seul après 73 s sans appel (Python : 73-74 s). Mémoire : 2,1 Mo contre
+  29 Mo.
+- Le dossier de Constellation, trouvé par `cmd.exe` et `wslpath` : le même que
+  l'ancien script, y compris avec le `PATH` réduit d'un service.
+- Activation par D-Bus : un `notify-send` réveille le binaire, et la première
+  notification n'est pas perdue.
+
+Une différence : une seconde instance, le nom étant pris, sort sans erreur comme
+l'ancienne, mais écrit « name already taken on the bus ».
+
+**Non vérifié :** la bulle à l'écran ; un dépôt réel chez Windows (seule la
+recherche du dossier l'est) ; l'activation par l'unité `systemd` de l'image
+(seule l'activation directe du binaire l'est). Le binaire n'est pas installé :
+`installer-linux.sh` et les fichiers D-Bus pointent toujours vers le script.
+
+**Bibliothèque extérieure : `zbus` 6.7**, la seule du dossier. Cargo en fait
+télécharger 21 paquets pour le programme Linux (`Cargo.lock` fige leurs
+versions), et d'autres pour Windows, qui ne les compile pas : `s-notifier` n'y
+fait que ses vérifications. À mettre à jour à la main.
+
 ## `s-deposer`
 
     s-deposer [--app NOM] [--urgence 1|2] [--] TITRE [CORPS]
@@ -70,7 +116,7 @@ guillemets, barres obliques inverses, caractères de contrôle, blancs, textes
 trop longs), mêmes entrées des deux côtés, relus par `messages_s.prendre()` :
 aucun écart. **Non vérifié : la bulle à l'écran**, Constellation ne tournait pas.
 
-Aucune bibliothèque extérieure : rien n'est téléchargé à la compilation.
+N'utilise aucune bibliothèque extérieure.
 
 ## La règle
 

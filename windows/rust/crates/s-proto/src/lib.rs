@@ -26,6 +26,9 @@ pub enum Urgence {
     #[default]
     Normale,
     Critique,
+    /// Le nombre recu d'un programme Linux, ecrit tel quel : la bulle tient
+    /// pour critique tout ce qui vaut 2 ou plus.
+    Autre(i64),
 }
 
 /// Un message deja nettoye : on ne peut pas en construire un qui depasse.
@@ -35,6 +38,10 @@ pub struct Message {
     titre: String,
     corps: String,
     pub urgence: Urgence,
+    /// Le numero de la notification, 0 si elle n'en a pas.
+    pub id: u32,
+    /// Le numero de celle qu'elle remplace, 0 sinon.
+    pub remplace: u32,
 }
 
 impl Message {
@@ -45,6 +52,8 @@ impl Message {
             titre: texte(titre, TITRE_MAX),
             corps: texte(corps, CORPS_MAX),
             urgence: Urgence::Normale,
+            id: 0,
+            remplace: 0,
         }
     }
 
@@ -59,11 +68,14 @@ impl Message {
         let urgence = match self.urgence {
             Urgence::Normale => 1,
             Urgence::Critique => 2,
+            Urgence::Autre(n) => n,
         };
         format!(
-            "{{\"app\": {}, \"id\": 0, \"remplace\": 0, \"titre\": {}, \"corps\": {}, \
+            "{{\"app\": {}, \"id\": {}, \"remplace\": {}, \"titre\": {}, \"corps\": {}, \
              \"urgence\": {urgence}, \"quand\": {quand}}}",
             chaine(&self.app),
+            self.id,
+            self.remplace,
             chaine(&self.titre),
             chaine(&self.corps),
         )
@@ -125,6 +137,15 @@ mod essais {
             "{\"app\": \"Essai\", \"id\": 0, \"remplace\": 0, \"titre\": \"Titre\", \
              \"corps\": \"Corps\", \"urgence\": 2, \"quand\": 12.5}"
         );
+    }
+
+    #[test]
+    fn numeros_et_urgence_brute() {
+        let mut m = Message::nouveau("a", "t", "");
+        (m.id, m.remplace, m.urgence) = (7, 7, Urgence::Autre(0));
+        let json = m.json(1.5);
+        assert!(json.contains("\"id\": 7, \"remplace\": 7, "));
+        assert!(json.contains("\"urgence\": 0, "));
     }
 
     #[test]

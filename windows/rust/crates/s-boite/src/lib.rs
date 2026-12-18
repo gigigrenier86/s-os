@@ -22,7 +22,8 @@ pub fn dossier() -> Option<PathBuf> {
     )
 }
 
-/// Ecrit le message dans `place` et rend le chemin du fichier.
+/// Ecrit le message dans `place` et rend le chemin du fichier. Un message vide
+/// est refuse.
 pub fn deposer_dans(place: &Path, message: &Message) -> io::Result<PathBuf> {
     if message.est_vide() {
         return Err(io::Error::new(
@@ -30,11 +31,17 @@ pub fn deposer_dans(place: &Path, message: &Message) -> io::Result<PathBuf> {
             "message sans titre ni corps : la bulle ne le montrerait pas",
         ));
     }
+    ecrire_dans(place, message, std::process::id())
+}
+
+/// Ecrit le message sous le nom `<heure>-<numero>.json`, vide ou non : le
+/// lecteur efface les vides sans les montrer.
+pub fn ecrire_dans(place: &Path, message: &Message, numero: u32) -> io::Result<PathBuf> {
     fs::create_dir_all(place)?;
     let age = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?;
-    let nom = format!("{}-{}.json", age.as_nanos(), std::process::id());
+    let nom = format!("{}-{numero}.json", age.as_nanos());
     let definitif = place.join(&nom);
     let provisoire = place.join(format!("{nom}.tmp"));
 

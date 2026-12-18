@@ -9,7 +9,9 @@ edition = "2024"
 publish = false
 
 # Les pieces internes se declarent ici au moment ou du code s'en sert : Cargo
-# signale toute dependance inutilisee. Aucune bibliotheque exterieure.
+# signale toute dependance inutilisee. Une seule bibliotheque exterieure : zbus,
+# pour parler D-Bus dans Ubuntu (s-notifier). Cargo.lock fige les versions.
 [workspace.dependencies]
 s-proto = { path = "crates/s-proto" }
 s-boite = { path = "crates/s-boite" }
+zbus = { version = "6.7", default-features = false, features = ["default-rt", "service"] }
