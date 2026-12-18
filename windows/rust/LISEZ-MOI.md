@@ -1,9 +1,9 @@
 # Les ponts de S en Rust
 
-Migration progressive des ponts entre Windows, Linux et Android. **Une seule
-pièce est en service : `s-ouvrir`, dans Ubuntu** (voir plus bas). Écrits :
-`s-proto`, `s-boite`, `s-deposer`, `s-ouvrir` et `s-notifier` (ce dernier
-comparé, pas installé) ; les quatre autres pièces sont vides.
+Migration progressive des ponts entre Windows, Linux et Android. **Deux pièces
+sont en service, dans Ubuntu : `s-ouvrir` et `s-notifier`** (voir plus bas).
+Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir` et `s-notifier` ; les
+quatre autres pièces sont vides.
 
 ## `s-ouvrir`
 
@@ -60,7 +60,7 @@ Depuis `windows/rust` : `.cargo/config.toml` y désigne le lieur.
 
 Dans Ubuntu : prend le nom `org.freedesktop.Notifications` sur le bus de
 session, et dépose chaque notification dans la boîte aux lettres de la bulle.
-Remplacera `linux/s-notifier.py`, qui **reste en place et en service**. Il
+Remplace `linux/s-notifier.py`, qui **reste en place, intact, à côté**. Il
 démarre à la première notification (activation D-Bus) et s'arrête après 60 s
 sans appel.
 
@@ -88,14 +88,46 @@ bulle. Le binaire `musl` fait 3,2 Mo.
   l'ancien script, y compris avec le `PATH` réduit d'un service.
 - Activation par D-Bus : un `notify-send` réveille le binaire, et la première
   notification n'est pas perdue.
+- Le dépôt réel : le dossier trouvé est le même que l'ancien script, et un
+  `notify-send` y dépose ensuite son fichier (voir plus bas).
 
 Une différence : une seconde instance, le nom étant pris, sort sans erreur comme
 l'ancienne, mais écrit « name already taken on the bus ».
 
-**Non vérifié :** la bulle à l'écran ; un dépôt réel chez Windows (seule la
-recherche du dossier l'est) ; l'activation par l'unité `systemd` de l'image
-(seule l'activation directe du binaire l'est). Le binaire n'est pas installé :
-`installer-linux.sh` et les fichiers D-Bus pointent toujours vers le script.
+**En service dans Ubuntu depuis le 2026-12-17**, posé à la main en root :
+`/usr/local/bin/s-notifier-rust`. Il est **à côté** de l'ancien script, qui garde
+son nom `/usr/local/bin/s-notifier` : `tout-installer.ps1` compare ce fichier au
+script du dépôt, et le remplacer par le binaire lui ferait relancer
+`installer-linux.sh`. Deux fichiers ont changé, d'une seule ligne chacun :
+
+- `/etc/systemd/user/s-notifier.service` : `ExecStart=/usr/local/bin/s-notifier-rust`
+- `/usr/share/dbus-1/services/org.freedesktop.Notifications.service` :
+  `Exec=/usr/local/bin/s-notifier-rust`
+
+Vérifié après la bascule : un appel D-Bus sans effet (`GetCapabilities`) réveille
+bien `s-notifier-rust` par l'unité `systemd` ; un `notify-send` déposé dans un
+dossier d'essai donne le fichier attendu ; un vrai `notify-send` dépose son
+fichier dans la boîte de Constellation, qui le consomme aussitôt. La bulle
+elle-même a été vue par l'utilisateur lors de l'essai avec le binaire lancé à la
+main, avant l'installation.
+
+**Retour en arrière** depuis PowerShell (essayé : les trois fichiers sont
+redevenus identiques, au caractère près, à ceux de `installer-linux.sh`, et
+l'activation a de nouveau lancé `python3`) :
+
+    wsl -d Ubuntu -u root --exec sh -c 'export XDG_RUNTIME_DIR=/run/user/0; sed -i s,=/usr/local/bin/s-notifier-rust,=/usr/bin/python3\\x20/usr/local/bin/s-notifier, /etc/systemd/user/s-notifier.service /usr/share/dbus-1/services/org.freedesktop.Notifications.service && systemctl --user daemon-reload && systemctl --user stop s-notifier.service'
+
+La ligne arrête le service en route : la prochaine notification réveille
+l'ancien script. Pour remettre la version Rust après un retour (essayé aussi) :
+
+    wsl -d Ubuntu -u root --exec sh -c 'export XDG_RUNTIME_DIR=/run/user/0; sed -i s,=/usr/bin/python3\\x20/usr/local/bin/s-notifier$,=/usr/local/bin/s-notifier-rust, /etc/systemd/user/s-notifier.service /usr/share/dbus-1/services/org.freedesktop.Notifications.service && systemctl --user daemon-reload && systemctl --user stop s-notifier.service'
+
+**`installer-linux.sh` n'est pas adapté** : il réécrit les deux fichiers vers le
+script. Le relancer ici annule la bascule, et un PC neuf ne reçoit pas la version
+Rust. `tout-installer.ps1` ne le relance pas, car il ne compare que le script.
+
+**Non vérifié :** la bulle depuis le binaire installé (le dépôt dans la boîte
+l'est, pas l'affichage) ; le comportement après un redémarrage complet de WSL.
 
 **Bibliothèque extérieure : `zbus` 6.7**, la seule du dossier. Cargo en fait
 télécharger 21 paquets pour le programme Linux (`Cargo.lock` fige leurs
