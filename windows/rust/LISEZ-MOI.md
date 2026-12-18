@@ -1,8 +1,9 @@
 # Les ponts de S en Rust
 
-Migration progressive des ponts entre Windows, Linux et Android. **Rien ici ne
-remplace encore quoi que ce soit.** Écrits : `s-proto`, `s-boite`,
-`s-deposer` et `s-ouvrir` ; les cinq autres pièces sont vides.
+Migration progressive des ponts entre Windows, Linux et Android. **Une seule
+pièce est en service : `s-ouvrir`, dans Ubuntu** (voir plus bas). Écrits :
+`s-proto`, `s-boite`, `s-deposer` et `s-ouvrir` ; les cinq autres pièces sont
+vides.
 
 ## `s-ouvrir`
 
@@ -29,8 +30,26 @@ Windows (642 Ko, lié statiquement), 34 cas : 28 réponses identiques, 6
 différentes, toutes dues aux deux points ci-dessus. Essais à blanc sans aucun
 appel à `explorer.exe` ; puis le vrai chemin d'ouverture contre un faux
 `explorer.exe`, qui a reçu le lien et le fichier permis, et pas le programme.
-**Jamais fait : une ouverture réelle dans Windows.** Le binaire n'est pas
-installé dans Ubuntu.
+Puis une ouverture réelle : `https://example.org` s'est ouverte dans Windows.
+Aucun fichier n'a été ouvert pour de vrai.
+
+**En service dans Ubuntu depuis le 2026-12-17**, posé à la main en root :
+`/usr/local/bin/s-ouvrir`. Trois chemins y mènent : `xdg-open`, `wslview`, et le
+raccourci `/usr/share/applications/s-ouvrir-windows.desktop`, qui sert de
+navigateur par défaut à `gio` (le raccourci garde son nom, seule sa ligne `Exec`
+a changé). Vérifié à blanc par `gio open` : lien, `mailto`, page HTML, et refus
+d'une page HTML qui mène à un `.exe`.
+
+`/usr/local/bin/s-ouvrir-windows` reste à côté. Retour en arrière des trois
+chemins, depuis PowerShell (essayé, puis la version Rust remise) :
+
+    wsl -d Ubuntu -u root --exec sh -c 'cd /usr/local/bin && ln -sfn s-ouvrir-windows xdg-open && ln -sfn s-ouvrir-windows wslview && sed -i s/^Exec=s-ouvrir[-a-z]*/Exec=s-ouvrir-windows/ /usr/share/applications/s-ouvrir-windows.desktop'
+
+**`installer-linux.sh` n'est pas adapté** : il pose toujours le script, refait
+les liens vers lui et réécrit le raccourci. Un PC neuf ne reçoit pas la version
+Rust, et le relancer ici annule la bascule.
+
+Compiler le binaire :
 
     rustup target add x86_64-unknown-linux-musl
     cargo build --release -p s-ouvrir --target x86_64-unknown-linux-musl
@@ -86,8 +105,10 @@ L'ordre : `s-deposer`, `s-ouvrir`, `s-notifier`, `s-garde`, `s-memoire`,
   notifications passent par Windows (non vérifié).
 - Les messages : du JSON, avec un numéro de version.
 
-Les programmes Linux se compileront pour Linux (cible à installer le moment
-venu). `cargo check` sous Windows vérifie pour l'instant leur seule enveloppe.
+Les programmes Linux se compilent depuis Windows (cible
+`x86_64-unknown-linux-musl`). Les commandes `--workspace` sans cible ne les
+vérifient que pour Windows : ajouter `--target x86_64-unknown-linux-musl -p
+<pièce>` pour leur code Linux.
 
 ## Compiler
 
