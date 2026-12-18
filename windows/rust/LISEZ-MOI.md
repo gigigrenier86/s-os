@@ -3,7 +3,8 @@
 Migration progressive des ponts entre Windows, Linux et Android. **Deux pièces
 sont en service, dans Ubuntu : `s-ouvrir` et `s-notifier`** (voir plus bas).
 Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`, `s-notifier` et
-`s-garde` (ce dernier comparé et testé, **pas encore branché**) ; les trois
+`s-garde` (ce dernier comparé, essayé en réel, **préparé pour le branchement,
+pas activé**) ; les trois
 autres pièces sont vides.
 
 ## `s-ouvrir`
@@ -159,8 +160,9 @@ vingt-deux appels de Windows dont il a besoin sont déclarés à la main. 280 Ko
 
 **Ce qui est remplacé : le garde seulement.** `barre_windows.py` reste
 **intact** et reste la bibliothèque que `constellation.py` et `habillage.py`
-importent (`cacher`, `rendre`, `garder_cachee`, `visible`). Constellation lance
-toujours le garde Python : rien n'a été branché.
+importent (`cacher`, `rendre`, `garder_cachee`, `visible`). Tant
+que `s-garde.exe` n'est pas posé à côté de `constellation.py`, Constellation lance
+le garde Python (voir « Brancher `s-garde` » plus bas).
 
 **Comparé à Python le 2026-12-17**, sans jamais toucher à la vraie barre ni à la
 vraie clé des notifications :
@@ -200,20 +202,59 @@ vraie clé des notifications :
 - `S_GARDE_RACINE` (essais) ne remplace le registre des bandeaux que par une clé
   sous `Software\S-essai\`.
 
-**Non vérifié, et c'est l'essentiel :** les appels qui **changent** la vraie
-barre (`ShowWindowAsync`, `ABM_SETSTATE`, et le message qui bascule les icônes)
-n'ont été joués que contre de faux appels : les essayer pour de vrai montre la
-barre. Le seul appel d'écriture joué pour de vrai est un message sans effet
-(`WM_NULL`) au bureau. Pas essayé non plus : un vrai plantage de Constellation.
+**Non vérifié :** un vrai plantage de Constellation, avec `s-garde` comme garde
+(`essais/essai-plantage-garde.ps1`). Les appels qui changent la barre
+(`ShowWindowAsync`, `ABM_SETSTATE`) ont, eux, été joués pour de vrai avec
+l'utilisateur (voir « Essais réels »). Le message qui bascule les icônes du bureau
+n'a été joué que sans changement d'état.
 
-**Pour brancher (prévu, pas fait) :** `constellation.py` prendrait `s-garde.exe`
-s'il est posé à côté de lui, sinon le garde Python ; le retour en arrière serait
-alors de renommer ce fichier. Avant cela, un essai ensemble : Constellation
-fermée, la barre visible, une mémoire fabriquée avec l'état actuel de la barre,
-et `s-garde` qui surveille un faux processus. Tous les appels partent pour de
-vrai et rien ne bouge.
+**Essais réels faits ensemble le 2026-12-17**, avec `essais/essai-reel-garde.ps1` :
+un faux processus que `s-garde` surveille, des appels qui partent pour de vrai,
+sur la barre de Windows. Sans changement (la mémoire décrit l'état actuel) puis
+avec `-Changement` (le masquage automatique de la barre s'inverse, puis le script
+remet l'état d'avant) : tout est bon. **Reste à voir pour de vrai : un plantage de
+Constellation** (`essais/essai-plantage-garde.ps1`, voir plus bas).
 
 Compiler : `cargo build --release -p s-garde`, depuis `windows/rust`.
+
+### Brancher `s-garde` (préparé, pas activé)
+
+**Ce qui est dans le dépôt.**
+- `constellation/garde.py` (nouveau) : lance `s-garde.exe` s'il est posé à côté de
+  `constellation.py`, sinon le garde Python de `barre_windows.py`. Le Python prend
+  aussi la place si l'exe est bloqué par Windows (erreur au lancement) ou s'il
+  sort dans les 0,4 s, ce qui n'arrive qu'en cas d'échec : un garde qui marche
+  attend la fin de Constellation. Le Rust n'est donc jamais le seul filet.
+- `constellation/constellation.py` : une ligne, `garde.lancer(...)`, remplace le
+  lancement direct de `barre_windows.py`. **Sans `s-garde.exe` à côté, le comportement
+  est identique à avant.** `barre_windows.py` reste intact : Constellation s'en sert
+  toujours pour cacher et rendre la barre.
+- `constellation/installer.ps1 -GardeRust` : pose `s-garde.exe` (compilé) dans
+  `C:\S-outils\constellation\app`. Sans ce paramètre, l'installateur ne pose
+  ni ne retire rien : une réinstallation ne branche jamais le Rust toute seule.
+  `tout-installer.ps1` n'est pas modifié.
+- Contrôle : `essais/essai_garde_py.py` (huit vérifications, avec de faux processus :
+  rien ne démarre pour de vrai).
+
+**Pour activer** (Constellation fermée, depuis le dépôt) :
+
+    Copy-Item windows\constellation\garde.py, windows\constellation\constellation.py C:\S-outils\constellation\app -Force
+    Copy-Item C:\S-outils\rust-target\release\s-garde.exe C:\S-outils\constellation\app\s-garde.exe -Force
+
+Puis relancer Constellation. Pour vérifier qui garde : un `s-garde.exe` doit
+apparaître dans le gestionnaire des tâches.
+
+**Ligne de retour en arrière** (Constellation fermée) :
+
+    Rename-Item C:\S-outils\constellation\app\s-garde.exe s-garde.exe.off
+
+Au lancement suivant, Constellation reprend le garde Python. Rien d'autre à défaire.
+
+**Essai de plantage** (Constellation lancée avec `s-garde.exe`, barre cachée) :
+`essais/essai-plantage-garde.ps1` refuse sans rien changer si ce n'est pas le garde
+Rust qui est en service ; sinon il tue Constellation de force, attend jusqu'à 20 s
+que la barre revienne, vérifie que `s-garde` a fini et que les deux mémoires sont
+effacées, et rend la barre lui-même si ce n'est pas le cas.
 
 ## `s-deposer`
 

@@ -1,7 +1,12 @@
 # Installe Constellation dans C:\S-outils et cree son raccourci au menu Demarrer.
 # Avec -Demarrage, elle s'ouvre aussi a chaque ouverture de session.
 # Demande : Python 3.12 (winget install --id Python.Python.3.12 -e --scope user).
-param([switch]$Demarrage)
+#
+# Avec -GardeRust, pose aussi s-garde.exe (le garde de la barre, en Rust) a cote de
+# constellation.py ; Constellation le prend alors a la place du garde Python.
+# Sans -GardeRust, rien n'est pose ni retire : un s-garde.exe deja la reste la.
+# Retour en arriere : renommer "$app\s-garde.exe" en "s-garde.exe.off".
+param([switch]$Demarrage, [switch]$GardeRust)
 $ErrorActionPreference = 'Stop'
 $base = 'C:\S-outils\constellation'
 $app = Join-Path $base 'app'
@@ -28,6 +33,19 @@ $icone = Join-Path $env:LOCALAPPDATA 'S\constellation\logo.ico'
 Copy-Item "$depot\files\usr\bin\s-constellation" $app -Force
 Copy-Item "$depot\files\usr\share\s\constellation\qml\*" "$app\qml" -Force
 Copy-Item "$depot\files\usr\share\s\constellation\glyphes\*" "$app\glyphes" -Force
+
+if ($GardeRust) {
+  # Compile avec : cargo build --release -p s-garde  (depuis windows\rust)
+  $exe = @($env:CARGO_TARGET_DIR, 'C:\S-outils\rust-target', "$depot\windows\rust\target") |
+    Where-Object { $_ } | ForEach-Object { Join-Path $_ 'release\s-garde.exe' } |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($exe) {
+    Copy-Item $exe "$app\s-garde.exe" -Force
+    Write-Host "s-garde.exe pose dans $app (retour : le renommer en s-garde.exe.off)"
+  } else {
+    Write-Warning 's-garde.exe est introuvable : compiler avec  cargo build --release -p s-garde  (dans windows\rust). Le garde Python reste en service.'
+  }
+}
 
 $coquille = New-Object -ComObject WScript.Shell
 $dossiers = @([Environment]::GetFolderPath('Programs'))

@@ -54,6 +54,11 @@ La barre des tâches et les icônes du bureau sont cachées tant que Constellati
 tourne, puis remises, même après un plantage (`barre_windows.py` monte la
 garde). Pas à l'extinction : le démarrage suivant ne doit pas les montrer.
 
+Le garde est `s-garde.exe` (Rust) s'il est posé dans le dossier de
+`constellation.py`, sinon celui de `barre_windows.py` (voir `garde.py`). Pour
+revenir au garde Python : renommer `s-garde.exe` en `s-garde.exe.off`. Détails
+dans `windows/rust/LISEZ-MOI.md`.
+
 - Quitter : bouton rond près de l'heure, dernier cercle ; ou « Quitter
   Constellation » au menu Démarrer.
 - Montrer ou cacher la barre de Windows : avant-dernier cercle.

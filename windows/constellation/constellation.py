@@ -25,6 +25,7 @@ sys.path.insert(0, ICI)
 import bandeaux_windows  # noqa: E402
 import barre_windows  # noqa: E402
 import demarrage  # noqa: E402
+import garde  # noqa: E402
 import vivaldi  # noqa: E402
 
 
@@ -261,9 +262,8 @@ def main():
                      round((droite - gauche) / echelle), round((bas - haut) / echelle))
 
     # Le garde rend la barre de Windows meme si Constellation plante.
-    subprocess.Popen([os.path.join(sys.base_prefix, "pythonw.exe"),
-                      os.path.join(ICI, "barre_windows.py"), str(os.getpid()), memoire_barre,
-                      memoire_bandeaux])
+    # s-garde.exe s'il est la, sinon le garde Python (voir garde.py).
+    garde.lancer(ICI, os.getpid(), memoire_barre, memoire_bandeaux)
     regler_barre_windows()
 
     def basculer_la_barre():
