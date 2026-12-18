@@ -3,8 +3,40 @@
 Un système d'exploitation qui fait tourner les logiciels Windows, Linux et Android
 sur une seule machine, un seul bureau, un seul dossier personnel.
 
-Construit par empilement sur **Bazzite**, publié comme image `bootc` sur `ghcr.io`.
-Interface en français.
+**Le cœur de S est Windows 11** : les programmes Windows y sont natifs, Linux
+tourne par-dessus avec WSL2 et WSLg, Android avec WSA. Interface en français.
+
+La version d'avant, construite par empilement sur **Bazzite** et publiée comme
+image `bootc` sur `ghcr.io`, reste dans le dépôt.
+
+---
+
+## 2026-12-17 — Le cœur de S est maintenant Windows
+
+**Cette section dépasse tout ce qui suit pour l'architecture.** Les sections
+datées du 2026-12-14 et d'avant décrivent la version Bazzite : elles restent
+comme histoire et ne décrivent pas S sur Windows.
+
+| Quoi | Où |
+|---|---|
+| S sur Windows : installation, mises à jour, entretien | `windows/` — lire `windows/LISEZ-MOI.md` |
+| Le bureau (Constellation, PySide6) | `windows/constellation/` — lire son `LISEZ-MOI.md` |
+| Les pièces posées dans Ubuntu (liens, notifications) | `windows/linux/` |
+| La migration des ponts vers Rust | `windows/rust/` — lire son `LISEZ-MOI.md` |
+| L'ancienne image Linux | `files/`, `build_files/`, `Containerfile`, `.github/` |
+
+**Une partie de `files/` sert aux deux versions.** `windows/constellation/installer.ps1`
+copie `files/usr/bin/s-constellation` et `files/usr/share/s/constellation/`
+(`qml`, `glyphes`) : les déplacer ou les supprimer casse le bureau sous Windows.
+
+**Règles pour la suite :**
+- Un ancien script reste en place tant que son remplaçant n'a pas été comparé à
+  lui sur la machine ; le retour en arrière doit tenir en une ligne.
+- Les `.ps1` restent en ASCII pur : Windows PowerShell 5.1 lit un fichier sans
+  BOM comme de l'ANSI.
+- Les commits qui ne touchent que Windows portent `[skip ci]` : la CI ne
+  construit que l'ancienne image.
+- Le dépôt est public : aucune donnée personnelle.
 
 ---
 

@@ -1,0 +1,8 @@
+[package]
+name = "s-garde"
+description = "Rend la barre de Windows si Constellation meurt."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,0 +1,8 @@
+[package]
+name = "s-proto"
+description = "Types, limites et validation des messages de S (Windows et Linux)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

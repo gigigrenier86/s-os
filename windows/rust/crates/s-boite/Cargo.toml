@@ -1,0 +1,8 @@
+[package]
+name = "s-boite"
+description = "La boite aux lettres de la bulle : les memes fichiers que messages_s.py."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

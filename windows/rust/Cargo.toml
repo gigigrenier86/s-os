@@ -1,0 +1,13 @@
+# Les ponts de S sous Windows, en Rust. Voir LISEZ-MOI.md.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Les pieces internes (s-proto, s-boite, s-win) se declarent ici, sous
+# [workspace.dependencies], au moment ou du code s'en sert : Cargo signale
+# toute dependance inutilisee.

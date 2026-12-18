@@ -1,0 +1,8 @@
+[package]
+name = "s-win"
+description = "Les appels Windows dont les ponts ont besoin."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

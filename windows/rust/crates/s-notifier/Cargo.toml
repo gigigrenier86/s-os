@@ -1,0 +1,8 @@
+[package]
+name = "s-notifier"
+description = "Dans Linux : les notifications vont vers la bulle."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
