@@ -22,6 +22,9 @@ $depot = Split-Path $PSScriptRoot
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:redemarrer = $false
 $powershell = 'powershell -NoProfile -ExecutionPolicy RemoteSigned'
+# Venu d'un téléchargement, ce fichier peut être bloqué par Windows.
+Unblock-File (Join-Path $PSScriptRoot 'rust\poser.ps1') -ErrorAction SilentlyContinue
+. (Join-Path $PSScriptRoot 'rust\poser.ps1')
 
 function Lancer($fichier, $arguments = '') {
   $p = Start-Process powershell -Wait -PassThru -NoNewWindow `
@@ -72,21 +75,26 @@ function Fichiers-De-Constellation {
   return $paires
 }
 
-# Les petits outils de Linux (windows\linux) sont-ils dans Ubuntu, et identiques à ceux du dépôt ?
+# Un programme en Rust est compilé, mais pas encore posé (la règle : rust\poser.ps1) ?
+function Rust-A-Poser {
+  [bool]($ProgrammesRust | Where-Object { (Get-EtatRust $_ 'C:\S-outils\constellation\app') -eq 'a-poser' })
+}
+
+# Lance linux\installer-linux.sh dans Ubuntu. Les programmes en Rust y sont cherchés là où
+# cargo les met : dans CARGO_TARGET_DIR s'il est donné, sinon aux endroits que le script connaît.
+function Installer-Linux($option) {
+  $ErrorActionPreference = 'Continue'   # un avertissement de wsl.exe n'est pas un échec : seul le code compte
+  $a = @((& wsl.exe -d Ubuntu --exec wslpath -u (Join-Path $PSScriptRoot 'linux\installer-linux.sh')) | Select-Object -First 1)
+  if ($option) { $a += $option }
+  if ($env:CARGO_TARGET_DIR) { $a += (& wsl.exe -d Ubuntu --exec wslpath -u $env:CARGO_TARGET_DIR) | Select-Object -First 1 }
+  & wsl.exe -d Ubuntu --exec sh @a
+}
+
+# Les petits outils de Linux sont-ils dans Ubuntu, et à jour ? Le script le dit lui-même.
 function Liens-Linux-A-Jour {
   if (-not ((Distributions) -contains 'Ubuntu')) { return $false }
-  $src = Join-Path $PSScriptRoot 'linux'
-  $voulu = @{}
-  foreach ($p in @(@('s-ouvrir-windows', 's-ouvrir-windows'), @('s-notifier.py', 's-notifier'))) {
-    $voulu["/usr/local/bin/$($p[1])"] = (Get-FileHash (Join-Path $src $p[0]) -Algorithm SHA256).Hash.ToLower()
-  }
-  $lu = @(& wsl.exe -d Ubuntu --exec sh -c 'sha256sum /usr/local/bin/s-ouvrir-windows /usr/local/bin/s-notifier 2>/dev/null; command -v notify-send >/dev/null 2>&1 && echo notify-send-present' 2>$null)
-  if ($lu -notcontains 'notify-send-present') { return $false }
-  foreach ($chemin in $voulu.Keys) {
-    $ligne = $lu | Where-Object { $_ -match [regex]::Escape($chemin) + '$' } | Select-Object -First 1
-    if (-not $ligne -or ($ligne -split '\s+')[0] -ne $voulu[$chemin]) { return $false }
-  }
-  return $true
+  Installer-Linux '--verifier' 2>$null | Out-Null
+  return $LASTEXITCODE -eq 0
 }
 
 function Applications-A-Retirer {
@@ -163,8 +171,7 @@ $etapes = @(
      Fait = { Liens-Linux-A-Jour }
      Faire = {
        if (-not ((Distributions) -contains 'Ubuntu')) { return @{ Note = 'après le redémarrage de Windows (Ubuntu n''est pas encore là)' } }
-       $script = (& wsl.exe -d Ubuntu --exec wslpath -u (Join-Path $PSScriptRoot 'linux\installer-linux.sh')) | Select-Object -First 1
-       & wsl.exe -d Ubuntu --exec sh $script | Out-Host
+       Installer-Linux | Out-Host
        if ($LASTEXITCODE -ne 0) { throw "installer-linux.sh a rendu le code $LASTEXITCODE" }
      } },
   @{ Id = 'android'; Admin = $true
@@ -187,7 +194,7 @@ $etapes = @(
      Fait = { (Test-Path 'C:\S-outils\constellation\venv\Scripts\python.exe') -and
               (Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'Constellation.lnk')) -and
               (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Update PC.lnk')) -and
-              (Memes-Fichiers (Fichiers-De-Constellation)) }
+              (Memes-Fichiers (Fichiers-De-Constellation)) -and -not (Rust-A-Poser) }
      Faire = { Lancer (Join-Path $PSScriptRoot 'constellation\installer.ps1') '-Demarrage' } }
 )
 

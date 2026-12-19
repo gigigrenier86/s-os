@@ -28,6 +28,10 @@ point de restauration est créé avant les changements.
 `ubuntu-outils`, `ubuntu-liens`, `android`, `partage`, `constellation`. Journal :
 `%LOCALAPPDATA%\S\tout-installer.log`.
 
+Les petits programmes en Rust (`windows\rust`) sont posés à la place de leurs scripts
+**s'ils sont compilés** ; sinon, les scripts servent. Voir « Installer les versions Rust »
+dans `windows\rust\LISEZ-MOI.md`.
+
 Il ne fait pas, et le dit à la fin : télécharger l'archive d'Android (étape 3 plus
 bas), installer F-Droid et Aurora Store, activer « Share user folders ».
 
@@ -98,7 +102,8 @@ L'étape `ubuntu-liens` (`linux\installer-linux.sh`, sans danger à relancer) po
 Ubuntu trois petites pièces, pour que Linux ne soit pas un monde à part :
 
 - **Les liens s'ouvrent dans Windows.** Un lien ou un fichier ouvert depuis Linux
-  (`xdg-open`, `wslview`, `$BROWSER`) passe par `s-ouvrir-windows` et s'ouvre avec le
+  (`xdg-open`, `wslview`, `$BROWSER`) passe par `s-ouvrir-windows` (ou `s-ouvrir`, sa
+  version Rust) et s'ouvre avec le
   programme par défaut de Windows (ici, S-Web). Seuls les liens `http`, `https` et
   `mailto` et les fichiers passent ; les autres genres de lien et les programmes
   (`.exe`, `.bat`, `.ps1`, `.lnk`…) sont refusés.

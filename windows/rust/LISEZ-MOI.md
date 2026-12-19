@@ -6,6 +6,45 @@ Windows** (voir plus bas). Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvri
 `s-notifier`, `s-garde` (**branché le 2026-12-17**) et `s-memoire` (**branché le
 2026-12-18**) ; les deux autres pièces, `s-pont` et `s-win`, sont vides.
 
+## Installer les versions Rust
+
+`windows\tout-installer.ps1` (étapes `ubuntu-liens` et `constellation`) pose les quatre
+programmes en service **s'ils sont compilés**. Il ne compile rien : sur un PC neuf sans
+Rust, ce sont les scripts d'origine qui servent. Pour passer au Rust, compiler depuis
+`windows\rust` (ce qu'il faut installer est dans « Compiler »), puis relancer
+`tout-installer.ps1` :
+
+    cargo build --release -p s-garde -p s-memoire
+    rustup target add x86_64-unknown-linux-musl
+    cargo build --release --target x86_64-unknown-linux-musl -p s-ouvrir -p s-notifier
+
+| Situation | Ce que fait l'installateur |
+|---|---|
+| compilé, pas encore posé ou différent | il pose le programme |
+| pas compilé, jamais posé | le script d'origine sert |
+| pas compilé, déjà posé | le programme reste en service |
+| retour en arrière fait avec les lignes de ce fichier | il n'y touche pas |
+
+**Attention :** un programme recompilé pour un essai dans `C:\S-outils\rust-target` sera
+posé au prochain passage de l'installateur. Pour un essai, compiler ailleurs
+(`CARGO_TARGET_DIR`).
+
+Les scripts d'origine sont toujours posés à côté. Dans Windows, la version précédente d'un
+programme remplacé reste en `.avant` ; si le remplacement échoue, l'ancien continue de
+servir. Pour revenir au Rust après un retour en arrière : `installer.ps1 -GardeRust` ou
+`-MemoireRust` dans Windows ; dans Ubuntu, effacer `/usr/local/bin/s-ouvrir` ou
+`/usr/local/bin/s-notifier-rust`, puis relancer `installer-linux.sh`.
+
+La règle est écrite une fois par monde : `poser.ps1` (ici) et `linux/installer-linux.sh`,
+dont l'option `--verifier` dit ce qui manque sans rien changer.
+
+**Essayé le 2026-12-18, sans toucher à la vraie installation** (`essais/essai-installateur.ps1`
+dans un dossier temporaire, `essais/essai-installateur-linux.sh` dans des calques en
+mémoire), les quatre situations du tableau, et un remplacement pendant que l'ancien
+programme tourne. Sans programme compilé, l'installateur d'Ubuntu écrit exactement les mêmes
+fichiers qu'avant. Les deux bancs échouent bien sur quatre copies cassées exprès.
+**Non vérifié :** un vrai PC neuf, et `tout-installer.ps1` autrement qu'avec `-Verifier`.
+
 ## `s-ouvrir`
 
     s-ouvrir [--dry-run] adresse-ou-fichier...
@@ -46,9 +85,8 @@ chemins, depuis PowerShell (essayé, puis la version Rust remise) :
 
     wsl -d Ubuntu -u root --exec sh -c 'cd /usr/local/bin && ln -sfn s-ouvrir-windows xdg-open && ln -sfn s-ouvrir-windows wslview && sed -i s/^Exec=s-ouvrir[-a-z]*/Exec=s-ouvrir-windows/ /usr/share/applications/s-ouvrir-windows.desktop'
 
-**`installer-linux.sh` n'est pas adapté** : il pose toujours le script, refait
-les liens vers lui et réécrit le raccourci. Un PC neuf ne reçoit pas la version
-Rust, et le relancer ici annule la bascule.
+`installer-linux.sh` pose la version Rust si elle est compilée, et respecte ce retour en
+arrière (voir « Installer les versions Rust »).
 
 Compiler le binaire :
 
@@ -97,9 +135,8 @@ l'ancienne, mais écrit « name already taken on the bus ».
 
 **En service dans Ubuntu depuis le 2026-12-17**, posé à la main en root :
 `/usr/local/bin/s-notifier-rust`. Il est **à côté** de l'ancien script, qui garde
-son nom `/usr/local/bin/s-notifier` : `tout-installer.ps1` compare ce fichier au
-script du dépôt, et le remplacer par le binaire lui ferait relancer
-`installer-linux.sh`. Deux fichiers ont changé, d'une seule ligne chacun :
+son nom `/usr/local/bin/s-notifier`. Deux fichiers ont changé, d'une seule ligne
+chacun :
 
 - `/etc/systemd/user/s-notifier.service` : `ExecStart=/usr/local/bin/s-notifier-rust`
 - `/usr/share/dbus-1/services/org.freedesktop.Notifications.service` :
@@ -123,9 +160,8 @@ l'ancien script. Pour remettre la version Rust après un retour (essayé aussi) 
 
     wsl -d Ubuntu -u root --exec sh -c 'export XDG_RUNTIME_DIR=/run/user/0; sed -i s,=/usr/bin/python3\\x20/usr/local/bin/s-notifier$,=/usr/local/bin/s-notifier-rust, /etc/systemd/user/s-notifier.service /usr/share/dbus-1/services/org.freedesktop.Notifications.service && systemctl --user daemon-reload && systemctl --user stop s-notifier.service'
 
-**`installer-linux.sh` n'est pas adapté** : il réécrit les deux fichiers vers le
-script. Le relancer ici annule la bascule, et un PC neuf ne reçoit pas la version
-Rust. `tout-installer.ps1` ne le relance pas, car il ne compare que le script.
+`installer-linux.sh` pose la version Rust si elle est compilée, et respecte ce retour en
+arrière (voir « Installer les versions Rust »).
 
 **Non vérifié :** la bulle depuis le binaire installé (le dépôt dans la boîte
 l'est, pas l'affichage) ; le comportement après un redémarrage complet de WSL.
@@ -237,10 +273,9 @@ Compiler : `cargo build --release -p s-garde`, depuis `windows/rust`.
   lancement direct de `barre_windows.py`. **Sans `s-garde.exe` à côté, le comportement
   est identique à avant.** `barre_windows.py` reste intact : Constellation s'en sert
   toujours pour cacher et rendre la barre.
-- `constellation/installer.ps1 -GardeRust` : pose `s-garde.exe` (compilé) dans
-  `C:\S-outils\constellation\app`. Sans ce paramètre, l'installateur ne pose
-  ni ne retire rien : une réinstallation ne branche jamais le Rust toute seule.
-  `tout-installer.ps1` n'est pas modifié.
+- `constellation/installer.ps1` : pose `s-garde.exe` dans `C:\S-outils\constellation\app`
+  s'il est compilé (depuis le 2026-12-18 ; avant, seulement avec `-GardeRust`, qui sert
+  maintenant à le remettre après un retour en arrière).
 - Contrôle : `essais/essai_garde_py.py` (huit vérifications, avec de faux processus :
   rien ne démarre pour de vrai).
 
@@ -254,9 +289,10 @@ apparaître dans le gestionnaire des tâches.
 
 **Ligne de retour en arrière** (Constellation fermée) :
 
-    Rename-Item C:\S-outils\constellation\app\s-garde.exe s-garde.exe.off
+    Move-Item C:\S-outils\constellation\app\s-garde.exe C:\S-outils\constellation\app\s-garde.exe.off -Force
 
-Au lancement suivant, Constellation reprend le garde Python. Rien d'autre à défaire.
+Au lancement suivant, Constellation reprend le garde Python. Rien d'autre à défaire :
+l'installateur ne le reposera pas tant que `s-garde.exe.off` est là.
 
 **Essai de plantage** (Constellation lancée avec `s-garde.exe`, barre cachée) :
 `essais/essai-plantage-garde.ps1` refuse sans rien changer si ce n'est pas le garde
@@ -361,15 +397,15 @@ puis, depuis `windows/rust`, avec `S_MEMOIRE_CAS` égal au chemin complet de ce 
 
 ### Brancher `s-memoire` (en service depuis le 2026-12-18)
 
-`constellation/installer.ps1 -MemoireRust` pose `s-memoire.exe` (compilé) dans
-`C:\S-outils\constellation\app`, et le raccourci « Libérer la mémoire » le lance à la
-place du script. Sans ce paramètre, l'installateur ne pose ni ne retire rien : tant que
-`s-memoire.exe` n'est pas là, le raccourci lance Python, comme avant.
-`liberer_memoire.py` reste à côté dans tous les cas.
+`constellation/installer.ps1` pose `s-memoire.exe` dans `C:\S-outils\constellation\app`
+s'il est compilé, et le raccourci « Libérer la mémoire » le lance à la place du script.
+Tant que `s-memoire.exe` n'est pas là, le raccourci lance Python, comme avant.
+`liberer_memoire.py` reste à côté dans tous les cas. `-MemoireRust` sert à le remettre
+après un retour en arrière.
 
 **Ligne de retour en arrière**, dans PowerShell :
 
-    Rename-Item C:\S-outils\constellation\app\s-memoire.exe s-memoire.exe.off; $r = (New-Object -ComObject WScript.Shell).CreateShortcut((Get-Item "$([Environment]::GetFolderPath('Programs'))\Lib*rer la m*moire.lnk").FullName); $r.TargetPath = 'C:\S-outils\constellation\venv\Scripts\pythonw.exe'; $r.Arguments = '"C:\S-outils\constellation\app\liberer_memoire.py"'; $r.Save()
+    Move-Item C:\S-outils\constellation\app\s-memoire.exe C:\S-outils\constellation\app\s-memoire.exe.off -Force; $r = (New-Object -ComObject WScript.Shell).CreateShortcut((Get-Item "$([Environment]::GetFolderPath('Programs'))\Lib*rer la m*moire.lnk").FullName); $r.TargetPath = 'C:\S-outils\constellation\venv\Scripts\pythonw.exe'; $r.Arguments = '"C:\S-outils\constellation\app\liberer_memoire.py"'; $r.Save()
 
 ## Les bancs de comparaison
 

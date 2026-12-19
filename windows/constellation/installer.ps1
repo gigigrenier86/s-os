@@ -2,15 +2,13 @@
 # Avec -Demarrage, elle s'ouvre aussi a chaque ouverture de session.
 # Demande : Python 3.12 (winget install --id Python.Python.3.12 -e --scope user).
 #
-# Avec -GardeRust, pose aussi s-garde.exe (le garde de la barre, en Rust) a cote de
-# constellation.py ; Constellation le prend alors a la place du garde Python.
-# Sans -GardeRust, rien n'est pose ni retire : un s-garde.exe deja la reste la.
-# Retour en arriere : renommer "$app\s-garde.exe" en "s-garde.exe.off".
+# Les programmes en Rust (s-garde.exe, s-memoire.exe) sont poses a cote de
+# constellation.py s'ils sont compiles ; sinon, les versions Python servent, comme avant.
+# La regle est dans windows\rust\poser.ps1. Les scripts Python restent toujours a cote.
 #
-# Avec -MemoireRust, pose aussi s-memoire.exe ; le raccourci "Liberer la memoire" le
-# lance alors a la place de liberer_memoire.py, qui reste a cote. Sans -MemoireRust,
-# rien n'est pose ni retire : un s-memoire.exe deja la reste en service.
-# Retour en arriere, une ligne : voir "Brancher s-memoire" dans windows\rust\LISEZ-MOI.md.
+# Retour en arriere : voir "Brancher s-garde" et "Brancher s-memoire" dans
+# windows\rust\LISEZ-MOI.md. Il tient : cet installateur ne repose pas un programme qui a
+# ete renomme en .off. Pour le remettre : -GardeRust ou -MemoireRust.
 param([switch]$Demarrage, [switch]$GardeRust, [switch]$MemoireRust)
 $ErrorActionPreference = 'Stop'
 $base = 'C:\S-outils\constellation'
@@ -39,31 +37,9 @@ Copy-Item "$depot\files\usr\bin\s-constellation" $app -Force
 Copy-Item "$depot\files\usr\share\s\constellation\qml\*" "$app\qml" -Force
 Copy-Item "$depot\files\usr\share\s\constellation\glyphes\*" "$app\glyphes" -Force
 
-if ($GardeRust) {
-  # Compile avec : cargo build --release -p s-garde  (depuis windows\rust)
-  $exe = @($env:CARGO_TARGET_DIR, 'C:\S-outils\rust-target', "$depot\windows\rust\target") |
-    Where-Object { $_ } | ForEach-Object { Join-Path $_ 'release\s-garde.exe' } |
-    Where-Object { Test-Path $_ } | Select-Object -First 1
-  if ($exe) {
-    Copy-Item $exe "$app\s-garde.exe" -Force
-    Write-Host "s-garde.exe pose dans $app (retour : le renommer en s-garde.exe.off)"
-  } else {
-    Write-Warning 's-garde.exe est introuvable : compiler avec  cargo build --release -p s-garde  (dans windows\rust). Le garde Python reste en service.'
-  }
-}
-
-if ($MemoireRust) {
-  # Compile avec : cargo build --release -p s-memoire  (depuis windows\rust)
-  $exe = @($env:CARGO_TARGET_DIR, 'C:\S-outils\rust-target', "$depot\windows\rust\target") |
-    Where-Object { $_ } | ForEach-Object { Join-Path $_ 'release\s-memoire.exe' } |
-    Where-Object { Test-Path $_ } | Select-Object -First 1
-  if ($exe) {
-    Copy-Item $exe "$app\s-memoire.exe" -Force
-    Write-Host "s-memoire.exe pose dans $app"
-  } else {
-    Write-Warning 's-memoire.exe est introuvable : compiler avec  cargo build --release -p s-memoire  (dans windows\rust). Le raccourci garde ce qu''il lancait.'
-  }
-}
+. "$PSScriptRoot\..\rust\poser.ps1"
+Install-ProgrammeRust 's-garde' $app -Force:$GardeRust
+Install-ProgrammeRust 's-memoire' $app -Force:$MemoireRust
 
 $coquille = New-Object -ComObject WScript.Shell
 $dossiers = @([Environment]::GetFolderPath('Programs'))
