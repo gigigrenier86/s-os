@@ -100,8 +100,23 @@ Item {
     // ca. Le contenu visuel est donc regroupe dans un Item separe, deplace
     // par un transform — l'Item racine (astre) reste la cible stable du
     // DragHandler et du hit-test des TapHandler, immobile.
-    property real deriveX: 0
-    property real deriveY: 0
+    //
+    // Amplitude 2-3 px ("un peu", selon le mot de l'utilisateur), un aller en
+    // 6 a 13 s selon le dephasage. Y est decale de 2 pour que la derive ne
+    // dessine pas une simple diagonale repetitive.
+    //
+    // PAS D'ANIMATION ICI : la derive se lit sur l'horloge du ciel, vingt fois
+    // par seconde (Constellation.qml). Deux animations en boucle par etoile
+    // redessinaient l'ecran entier a 60 images/s tant que le ciel etait
+    // visible, pour un mouvement d'un pixel par seconde. L'horloge s'arrete
+    // quand une fenetre cache le ciel, et va plus vite quand le reseau
+    // travaille (deriveVitesse).
+    readonly property real tempsDerive: Theme.estConstellation && Session.bureau
+                                        ? Session.bureau.tempsDerive : 0
+    readonly property real deriveX: 2.4 * Math.sin(Math.PI * tempsDerive
+                                                   / (6 + dephasage * 1.4))
+    readonly property real deriveY: -1.8 * Math.sin(Math.PI * tempsDerive
+                                                    / (7.2 + ((dephasage + 2) % 5) * 1.4))
 
     // LE DEPHASAGE DOIT ETRE DETERMINISTE, JAMAIS Math.random(). Le Repeater
     // du ciel (Constellation.qml, « model: { ... return sortie; } ») recree
@@ -445,32 +460,6 @@ Item {
                 }
             }
         }
-    }
-
-    // CONSTELLATION VIVANTE — la derive elle-meme. Amplitude 2-3 px ("un peu",
-    // selon le mot de l'utilisateur), periode desynchronisee 6-12 s par le
-    // dephasage. Gate par Session.bureau.vivant : coupee net des qu'une
-    // fenetre est plein ecran (voir Constellation.qml) -- personne ne voit le
-    // ciel a ce moment-la, autant rendre au jeu le CPU/GPU que ces deux
-    // animations en boucle auraient coute.
-    // « reseau » (Constellation vivante, Signal 4) module la vitesse plutot
-    // que d'ajouter un element visuel de plus -- un ciel plus eveille quand
-    // des donnees circulent, sans cout supplementaire. 1.0 au repos.
-    readonly property real vitesseDerive: Session.bureau ? Session.bureau.deriveVitesse : 1.0
-
-    SequentialAnimation on deriveX {
-        running: Theme.estConstellation && (Session.bureau ? Session.bureau.vivant : true)
-        loops: Animation.Infinite
-        NumberAnimation { to: 2.4; duration: (6000 + astre.dephasage * 1400) / astre.vitesseDerive; easing.type: Easing.InOutSine }
-        NumberAnimation { to: -2.4; duration: (6000 + astre.dephasage * 1400) / astre.vitesseDerive; easing.type: Easing.InOutSine }
-    }
-    SequentialAnimation on deriveY {
-        running: Theme.estConstellation && (Session.bureau ? Session.bureau.vivant : true)
-        loops: Animation.Infinite
-        // Dephasage different en Y (decale de 2) pour que la derive ne
-        // dessine pas une simple diagonale repetitive.
-        NumberAnimation { to: -1.8; duration: (7200 + ((astre.dephasage + 2) % 5) * 1400) / astre.vitesseDerive; easing.type: Easing.InOutSine }
-        NumberAnimation { to: 1.8; duration: (7200 + ((astre.dephasage + 2) % 5) * 1400) / astre.vitesseDerive; easing.type: Easing.InOutSine }
     }
 
     // --- Les gestes -------------------------------------------------------

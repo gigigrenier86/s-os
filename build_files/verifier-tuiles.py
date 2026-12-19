@@ -120,8 +120,43 @@ def main():
         verifier(racine.property("vivant") is True,
                  "une fenetre reduite ne cache rien : le ciel devrait vivre")
 
+        # L'HORLOGE DU CIEL. La derive des etoiles et la respiration du fond se
+        # lisent sur elle, vingt fois par seconde. Une animation permanente
+        # remise a cote redessinerait l'ecran entier a 60 images/s : mesure du
+        # 2026-12-18, 24 % d'un coeur au lieu de 7,5 %. On arrete donc
+        # l'horloge en cachant le ciel, on la pousse a la main, et l'etoile doit
+        # suivre ; puis on montre le ciel et on regarde a quel pas elle avance.
+        envoyer([fen("a", "Alpha", active=True)])
+        repeteur = next((o for o in racine.findChildren(QObject)
+                         if o.objectName() == "repeaterCiel"), None)
+        etoiles = [e for e in (repeteur.parentItem().childItems() if repeteur else [])
+                   if e.property("deriveX") is not None]
+        if not etoiles or racine.property("tempsDerive") is None:
+            echecs.append("l'horloge du ciel (tempsDerive) ou les etoiles sont introuvables")
+        else:
+            lieu = etoiles[0].property("deriveX")
+            racine.setProperty("tempsDerive", racine.property("tempsDerive") + 2.0)
+            verifier(abs(etoiles[0].property("deriveX") - lieu) > 0.1,
+                     "la derive des etoiles ne suit plus l'horloge du ciel")
+
         # Aucun champ absent ne doit produire d'avertissement de type.
         envoyer([{"id": "x", "classe": "x", "titre": "sans champs booleens"}])
+        envoyer([])
+        pas = []
+        temps = racine.property("temps")
+        if temps is not None:
+            racine.tempsChanged.connect(lambda: pas.append(racine.property("temps")))
+        QTimer.singleShot(1000, lambda: conclure(temps, pas))
+
+    def conclure(temps, pas):
+        # VINGT TEMPS PAR SECONDE, PAS SOIXANTE. Sur une machine chargee le
+        # minuteur prend du retard, jamais de l'avance : seul le trop est une
+        # faute, et une horloge arretee en est une autre.
+        verifier(0 < len(pas) <= 25,
+                 "l'horloge du ciel a battu %d fois en une seconde, au lieu de 20" % len(pas))
+        if pas:
+            print("  horloge       : %d temps en une seconde, %.2f s de ciel"
+                  % (len(pas), pas[-1] - temps))
 
         for e in echecs:
             print("ECHEC : " + e, file=sys.stderr)

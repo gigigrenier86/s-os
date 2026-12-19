@@ -19,10 +19,11 @@ import QtQuick
 // image, donc l'ecran entier se redessinait sans arret — mesure du 2026-10-21
 // sur le banc logiciel, 12,8 % de CPU avant le ciel vivant, 66,7 % avec. Une
 // derive de quelques pixels en trente secondes n'a que faire de 60 images :
-// tout se calcule maintenant depuis « temps », avance par un minuteur de 50 ms,
-// et les couches se posent AU PIXEL PRES — entre deux pixels, rien ne change,
-// donc rien ne se redessine. Seule l'etoile filante, rare et rapide, garde
-// une vraie animation.
+// tout se calcule maintenant depuis « temps », avance par le minuteur de 50 ms
+// de Constellation.qml (partage avec la derive des etoiles et la respiration du
+// fond depuis le 2026-12-18), et les couches se posent AU PIXEL PRES — entre
+// deux pixels, rien ne change, donc rien ne se redessine. Seule l'etoile
+// filante, rare et rapide, garde une vraie animation.
 //
 // LE SCINTILLEMENT EST QUANTIFIE AU SEIZIEME. C'etait lui, presque tout le
 // cout restant : chaque changement d'opacite d'un groupe redessine toutes ses
@@ -66,15 +67,10 @@ Item {
     // Un hasard DETERMINISTE : le meme ciel a chaque ouverture de session. Une
     // etoile qui changerait de place a chaque redemarrage ne serait pas une
     // etoile, ce serait du bruit — meme remarque que Fonds.js.
-    // Le temps du ciel, en secondes. Il s'arrete avec lui, et repart d'ou il
-    // en etait : aucun saut au retour.
+    // Le temps du ciel, en secondes, donne par l'horloge de Constellation.qml.
+    // Il s'arrete avec le ciel, et repart d'ou il en etait : aucun saut au
+    // retour. Pas de minuteur ici : une seule horloge pour tout le ciel.
     property real temps: 0
-    Timer {
-        interval: 50
-        repeat: true
-        running: ciel.actif && ciel.width > 0
-        onTriggered: ciel.temps += 0.05
-    }
 
     function hasard(n) {
         var x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;

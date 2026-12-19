@@ -113,6 +113,25 @@ ApplicationWindow {
     // coherente : « le ciel est plus eveille quand ca circule ».
     readonly property real deriveVitesse: 1.0 + Math.min(1.0, pouls.reseau) * 0.6
 
+    // ── L'HORLOGE DU CIEL : LA SEULE, A VINGT TEMPS PAR SECONDE ───────────
+    // Tout ce qui bouge sans fin dans le ciel se calcule depuis elle : la
+    // derive des etoiles (Astre.qml), la respiration du fond (« souffle »,
+    // plus bas), les couches et le scintillement (CielVivant.qml). UNE SEULE
+    // animation permanente a 60 images/s suffit a redessiner l'ecran entier
+    // soixante fois par seconde, et annule l'economie de toutes les autres.
+    // Elle s'arrete des que le ciel est cache, et repart ou elle en etait.
+    property real temps: 0
+    // Le meme temps, plus rapide quand le reseau travaille (deriveVitesse).
+    property real tempsDerive: 0
+    Timer {
+        interval: 50; repeat: true
+        running: bureau.vivant && Theme.estConstellation
+        onTriggered: {
+            bureau.temps += 0.05;
+            bureau.tempsDerive += 0.05 * bureau.deriveVitesse;
+        }
+    }
+
     Timer {
         // 4 s, DELIBEREMENT plus lent que le plafond deja accepte du projet
         // (l'horloge de la barre, 1000 ms) : une ambiance n'a pas besoin de
@@ -539,6 +558,7 @@ ApplicationWindow {
         sourceComponent: Component {
             CielVivant {
                 actif: bureau.vivant
+                temps: bureau.temps
                 pointeur: pointeurBureau.point.position
                 survole: pointeurBureau.hovered
             }
@@ -566,6 +586,7 @@ ApplicationWindow {
         Behavior on teinteHeure { ColorAnimation { duration: 4000 } }
 
         Rectangle {
+            id: souffle
             anchors.fill: parent
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0) }
@@ -574,8 +595,24 @@ ApplicationWindow {
             // « charge » module l'intensite de la respiration -- jamais plus
             // que l'alpha deja utilise par le fond « aube » (~0.05-0.17,
             // voir Fonds.js) : une ambiance, jamais une repeinture.
-            opacity: 0.02 + Math.min(1.0, bureau.pouls.charge) * 0.06
-            Behavior on opacity { NumberAnimation { duration: 2600; easing.type: Easing.InOutSine } }
+            readonly property real cible: 0.02 + Math.min(1.0, bureau.pouls.charge) * 0.06
+            // Le passage d'une intensite a l'autre dure 2,6 s, en douceur, au
+            // rythme de l'horloge du ciel : le pouls change toutes les 4 s, et
+            // une NumberAnimation redessinait donc l'ecran a 60 images/s les
+            // deux tiers du temps.
+            property real depuis: 0.02
+            property real vers: 0.02
+            property real debut: 0
+            onCibleChanged: {
+                var ici = opacity;
+                vers = cible;
+                depuis = ici;
+                debut = bureau.temps;
+            }
+            opacity: {
+                var part = Math.min(1, (bureau.temps - debut) / 2.6);
+                return depuis + (vers - depuis) * (1 - Math.cos(Math.PI * part)) / 2;
+            }
         }
     }
 

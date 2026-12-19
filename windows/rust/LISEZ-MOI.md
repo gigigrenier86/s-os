@@ -317,8 +317,9 @@ programme figé. **Non couvert :** un plantage dans l'instant, très court, où
 `veille.py` a suspendu un programme et ne l'a pas encore noté.
 
 Posé ainsi, pendant que Constellation tournait (Windows laisse renommer un programme
-ouvert). **Le nouveau garde sert au lancement suivant de Constellation** ; d'ici là,
-c'est l'ancien qui veille :
+ouvert). **En service depuis le lancement de Constellation du 2026-12-18 à 23:50** : le
+processus attend bien cette Constellation-là, et son fichier est celui qui a été compilé.
+Les deux commandes de la pose :
 
     Rename-Item C:\S-outils\constellation\app\s-garde.exe s-garde-2026-12-17.exe
     Copy-Item C:\S-outils\rust-target\release\s-garde.exe C:\S-outils\constellation\app\s-garde.exe
@@ -456,6 +457,9 @@ Constellation ne l'attend. Il n'allégerait rien non plus : les ponts Python qui
 en boucle (liste des fenêtres, plein écran, boîte aux lettres, base des notifications)
 coûtent ensemble environ 0,25 % d'un cœur, mesuré avec 3 fenêtres ouvertes. À reprendre
 si un besoin précis apparaît.
+
+**Constellation elle-même** : ce qui passe en Rust, ce qui reste en Python et pourquoi,
+dans [`PLAN-CONSTELLATION.md`](PLAN-CONSTELLATION.md).
 
 ## Les liaisons prévues
 
