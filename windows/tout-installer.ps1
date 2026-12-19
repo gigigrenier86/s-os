@@ -195,7 +195,11 @@ $etapes = @(
               (Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'Constellation.lnk')) -and
               (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Update PC.lnk')) -and
               (Memes-Fichiers (Fichiers-De-Constellation)) -and -not (Rust-A-Poser) }
-     Faire = { Lancer (Join-Path $PSScriptRoot 'constellation\installer.ps1') '-Demarrage' } }
+     Faire = { Lancer (Join-Path $PSScriptRoot 'constellation\installer.ps1') '-Demarrage' } },
+  @{ Id = 'sauvegarde'; Admin = $false
+     Nom = "Sauvegarde automatique du bureau et d'Ubuntu, une fois par semaine"
+     Fait = { [bool](Get-ScheduledTask -TaskName 'S sauvegarde automatique' -ErrorAction SilentlyContinue) }
+     Faire = { Lancer (Join-Path $PSScriptRoot 'sauvegarde-auto.ps1') } }
 )
 
 # Lance par « -File », une liste « a,b » arrive en un seul mot : on la coupe.
@@ -203,7 +207,7 @@ $Seulement = @($Seulement | ForEach-Object { $_ -split ',' } | Where-Object { $_
 $Sauf = @($Sauf | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Seulement) { $etapes =@($etapes | Where-Object { $Seulement -contains $_.Id }) }
 if ($Sauf) { $etapes = @($etapes | Where-Object { $Sauf -notcontains $_.Id }) }
-if (-not $etapes) { Write-Host "Aucune étape ne correspond. Étapes : alleger, python, vivaldi, s-web, wsl, wslconfig, ubuntu-outils, ubuntu-liens, android, partage, constellation"; return }
+if (-not $etapes) { Write-Host "Aucune étape ne correspond. Étapes : alleger, python, vivaldi, s-web, wsl, wslconfig, ubuntu-outils, ubuntu-liens, android, partage, constellation, sauvegarde"; return }
 
 function Etat($e) {
   try { if (& $e.Fait) { return 'fait' } else { return 'a faire' } } catch { return 'a faire' }

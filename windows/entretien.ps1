@@ -21,6 +21,10 @@
 #                   (elles se ferment : ce qui n'y est pas enregistre est perdu)
 #   -Dossier        ou ranger les sauvegardes (au lieu de l'autre disque)
 #   -Garder         combien de sauvegardes d'Ubuntu garder (2)
+#   -Auto           ce que lance la tache de Windows (sauvegarde-auto.ps1), chaque jour : la
+#                   sauvegarde seule, et seulement ce dont la derniere copie a 7 jours ou plus.
+#                   Linux ouvert : Ubuntu attend le lendemain. Ne dit rien quand il n'y a rien
+#                   a faire. Journal : %LOCALAPPDATA%\S\mises-a-jour\sauvegarde-auto.log
 #
 # ANDROID : ni sauvegarde ni mise a jour ici. WSA (2407) ne recoit plus de mises a
 # jour de securite (le garder eteint au repos), et ses applications se mettent
@@ -41,6 +45,7 @@ param(
   [switch]$Forcer,
   [switch]$SansPause,
   [switch]$SansBulle,
+  [switch]$Auto,
   [string]$Dossier = '',
   [int]$Garder = 2,
   [string]$Distribution = 'Ubuntu'
@@ -50,6 +55,7 @@ $ErrorActionPreference = 'Stop'
 $interactif = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
 $bilan = New-Object System.Collections.Generic.List[string]
 $echecs = 0
+if ($Auto) { $SansUbuntu = $SansWsl = $SansWinget = $SansPause = $true }
 
 function Titre($t) { Write-Host ""; Write-Host "=== $t" -ForegroundColor Cyan }
 
@@ -211,18 +217,39 @@ function Tar-Lisible($chemin) {
   finally { $ErrorActionPreference = $avant }
 }
 
+# L'age en jours de la derniere copie. Sans copie, ou datee du futur (horloge dereglee) :
+# tres vieille, pour qu'une nouvelle soit faite plutot que jamais.
+$jamais = 9999
+function Age-Derniere($filtre) {
+  $f = Get-ChildItem $Dossier -Filter $filtre -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $f) { return $jamais }
+  $age = ([DateTime]::Today - $f.LastWriteTime.Date).Days
+  if ($age -lt 0) { return $jamais }
+  return $age
+}
+
 # --------------------------------------------------------------------------- 1
 if (-not $SansSauvegarde) {
-  Titre '1a. Sauvegarde du bureau de S et des favoris'
   if (-not $Dossier) { $Dossier = Dossier-Sur-Autre-Disque }
   if (-not $Dossier) { $Dossier = Join-Path $env:USERPROFILE 'Sauvegardes-S' }
   $Dossier = [IO.Path]::GetFullPath($Dossier)
+  $bureauDu = $ubuntuDu = $true
+  if ($Auto) {
+    $ageUbuntu = Age-Derniere "$Distribution-*.tar"
+    $bureauDu = (Age-Derniere 'Bureau-*.zip') -ge 7
+    $ubuntuDu = $ageUbuntu -ge 7
+    if (-not $bureauDu -and -not $ubuntuDu) { Write-Host 'Les copies ont moins de 7 jours : rien a faire.'; exit 0 }
+    # Le journal n'est ecrit que s'il y a a faire : il garde donc la derniere vraie sauvegarde.
+    if (-not $Verifier) { try { Start-Transcript (Join-Path $env:LOCALAPPDATA 'S\mises-a-jour\sauvegarde-auto.log') -Force | Out-Null } catch { } }
+  }
+  Titre '1a. Sauvegarde du bureau de S et des favoris'
   $memeDisque = (Numero-Disque $Dossier.Substring(0, 1)) -eq (Numero-Disque $env:SystemDrive.Substring(0, 1))
   Write-Host "Sauvegardes dans $Dossier"
   if ($memeDisque) {
     Write-Host 'ATTENTION : c est le disque de Windows. Si ce disque tombe en panne, les sauvegardes partent avec.' -ForegroundColor Yellow
   }
-  try {
+  if (-not $bureauDu) { Write-Host 'La derniere copie a moins de 7 jours : rien a faire.' }
+  else { try {
     $fichiers = @(Fichiers-Du-Bureau)
     $cible = Join-Path $Dossier ('Bureau-{0}.zip' -f (Get-Date -Format 'yyyy-MM-dd-HHmm'))
     if (-not $fichiers.Count) {
@@ -248,11 +275,14 @@ if (-not $SansSauvegarde) {
     Write-Host "Bureau : $($_.Exception.Message)" -ForegroundColor Red
     $bilan.Add('bureau : ECHEC')
     $echecs++
-  }
+  } }
 
   Titre "1b. Sauvegarde d'$Distribution"
-  try {
-    if (-not (Distribution-Presente)) { throw "la distribution $Distribution n'est pas installee" }
+  $presente = $ubuntuDu -and [bool](Distribution-Presente)
+  if (-not $ubuntuDu) { Write-Host 'La derniere copie a moins de 7 jours : rien a faire.' }
+  elseif ($Auto -and -not $presente -and $ageUbuntu -eq $jamais) { Write-Host "Pas d'$Distribution sur ce PC : rien a sauvegarder." }
+  else { try {
+    if (-not $presente) { throw "la distribution $Distribution n'est pas installee" }
     # Le disque virtuel donne la taille ; la place libre doit la depasser avec de la marge.
     $disque = $null
     foreach ($cle in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue) {
@@ -271,12 +301,18 @@ if (-not $SansSauvegarde) {
     $cible = Join-Path $Dossier ('{0}-{1}.tar' -f $Distribution, (Get-Date -Format 'yyyy-MM-dd-HHmm'))
     if ($Verifier) {
       Write-Host "Ecrirait : $cible"
-      $bilan.Add("sauvegarde : prete ($(En-Go $taille) environ)")
+      $bilan.Add("ubuntu : sauvegarde prete ($(En-Go $taille) environ)")
+    }
+    elseif ($Auto -and (Fenetres-Linux-Ouvertes)) {
+      # Dit une fois, avec la copie du bureau ; puis silence, sauf si l'attente dure.
+      Write-Host 'Linux est ouvert : la sauvegarde le fermerait. Elle attend demain.'
+      if ($ageUbuntu -eq $jamais) { $bilan.Add('ubuntu : en attente, Linux est ouvert (aucune copie encore)') }
+      elseif ($bilan.Count -or $ageUbuntu -ge 14) { $bilan.Add("ubuntu : en attente, Linux est ouvert (derniere copie : $ageUbuntu jours)") }
     }
     elseif ((Fenetres-Linux-Ouvertes) -and -not $Forcer) {
       Write-Host "Des fenetres ou sessions Linux sont ouvertes : la sauvegarde les fermerait." -ForegroundColor Yellow
       Write-Host "Fermez-les puis relancez, ou ajoutez -Forcer."
-      $bilan.Add("sauvegarde : SAUTEE (Linux ouvert)")
+      $bilan.Add("ubuntu : sauvegarde SAUTEE (Linux ouvert)")
       $echecs++
     }
     else {
@@ -300,14 +336,14 @@ if (-not $SansSauvegarde) {
       Get-ChildItem $Dossier -Filter "$Distribution-*.partiel" -ErrorAction SilentlyContinue | Remove-Item -Force
       Get-ChildItem $Dossier -Filter "$Distribution-*.tar" | Sort-Object LastWriteTime -Descending |
         Select-Object -Skip ([Math]::Max(1, $Garder)) | ForEach-Object { Write-Host "Ancienne sauvegarde retiree : $($_.Name)"; Remove-Item $_.FullName -Force }
-      $bilan.Add("sauvegarde : faite ($(En-Go (Get-Item $cible).Length))$(if ($memeDisque) { ', sur le disque de Windows' })")
+      $bilan.Add("ubuntu : sauvegarde ($(En-Go (Get-Item $cible).Length))$(if ($memeDisque) { ', sur le disque de Windows' })")
     }
   }
   catch {
     Write-Host "Sauvegarde : $($_.Exception.Message)" -ForegroundColor Red
-    $bilan.Add("sauvegarde : ECHEC")
+    $bilan.Add("ubuntu : sauvegarde ECHEC")
     $echecs++
-  }
+  } }
 }
 
 # --------------------------------------------------------------------------- 2
@@ -397,8 +433,16 @@ if (-not $SansWinget) {
 # ------------------------------------------------------------------------ bilan
 Titre ($(if ($Verifier) { 'Ce qui serait fait' } else { 'Bilan' }))
 $bilan | ForEach-Object { Write-Host "  $_" }
-if (-not $Verifier -and -not $SansBulle) {
-  Dire ($(if ($echecs) { "Entretien termine, avec $echecs probleme(s)" } else { 'Entretien termine' })) ($bilan -join "`n")
+$message = if ($Auto) {
+  if ($echecs) { "Sauvegarde de S : $echecs probleme(s)" }
+  elseif ($bilan -match ' : sauvegarde \(') { 'Sauvegarde de S faite' }
+  elseif ($bilan -match 'en attente') { "Sauvegarde d'$Distribution en attente" }
 }
+elseif ($echecs) { "Entretien termine, avec $echecs probleme(s)" } else { 'Entretien termine' }
+if ($message -and -not $Verifier) {
+  Write-Host "Message : $message"
+  if (-not $SansBulle) { Dire $message ($bilan -join "`n") }
+}
+if ($Auto) { try { Stop-Transcript | Out-Null } catch { } }
 if ($interactif -and -not $Verifier -and -not $SansPause) { Write-Host ''; [void](Read-Host 'Appuyez sur Entree pour fermer') }
 exit $(if ($echecs) { 1 } else { 0 })

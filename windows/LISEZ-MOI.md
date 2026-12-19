@@ -50,6 +50,7 @@ bas), installer F-Droid et Aurora Store, activer « Share user folders ».
 | `update-pc.ps1` | **Update PC** : toutes les mises à jour de Windows, Linux et Android en parallèle (voir plus bas) | utilisateur, une invite admin |
 | `update-windows.ps1`, `update-android.ps1` | Les couloirs Windows Update et Android d'`update-pc.ps1` | utilisateur |
 | `entretien.ps1` | Sauvegarde du bureau de S et d'Ubuntu, mises à jour d'Ubuntu, de WSL et de Windows (voir plus bas) | utilisateur |
+| `sauvegarde-auto.ps1` | Pose (ou retire, `-Retirer`) la tâche de Windows qui fait la sauvegarde chaque semaine (voir plus bas) | utilisateur |
 | `linux\installer-linux.sh` | Dans Ubuntu : liens et notifications vers Windows | root dans Ubuntu |
 
 Lancement :
@@ -216,6 +217,25 @@ administrateurs, parce qu'Ubuntu porte des clés.
 **Ce qui n'est pas sauvegardé :** les fichiers personnels de Windows (OneDrive s'en charge
 pour le Bureau, Documents et Images), les programmes, Android.
 
+### La sauvegarde automatique
+
+`sauvegarde-auto.ps1` pose une tâche de Windows, « S sauvegarde automatique » : la sauvegarde
+seule, sans les mises à jour, **une fois par semaine**, sans fenêtre. Elle passe chaque jour à
+12 h 30 (`-Heure`), ou peu après le démarrage si le PC était éteint, et ne copie que ce dont la
+dernière copie a 7 jours ou plus ; une sauvegarde faite à la main compte aussi.
+
+- **Linux ouvert :** le bureau est copié, Ubuntu attend le lendemain (la sauvegarde fermerait
+  Linux). Si l'attente dépasse deux semaines, la bulle le rappelle chaque jour.
+- **La bulle** de Constellation dit quand une copie est faite, ou a échoué. Rien les autres jours.
+- **Pendant la copie** (une minute), Ubuntu ne s'ouvre pas.
+- Le journal de la dernière copie : `%LOCALAPPDATA%\S\mises-a-jour\sauvegarde-auto.log`.
+
+L'enlever (les copies déjà faites restent) :
+
+```powershell
+Unregister-ScheduledTask -TaskName 'S sauvegarde automatique' -Confirm:$false
+```
+
 ### Restaurer
 
 **Le bureau :** « Quitter Constellation », puis, dans PowerShell (une ligne), et relancer
@@ -261,6 +281,11 @@ Update PC). Windows Update non plus : c'est `update-windows.ps1`, lancé par Upd
   et deux réglages qu'Ubuntu réécrit à son démarrage. Les 21 fichiers du bureau, déballés à côté,
   sont lus par le noyau de Constellation. **Jamais essayés** : remettre l'un ou l'autre **à la
   place** du vrai, et sur un Windows neuf.
+- La sauvegarde automatique : `essais\essai-sauvegarde-auto.ps1` (30 s) joue les jours (copies
+  jeunes ou vieilles, Linux ouvert, export raté, PC sans Ubuntu). Le 2026-12-19, la même commande
+  lancée par le Planificateur vers un dossier d'essai : les deux copies en 41 s, aucune fenêtre.
+  **Jamais vus** : un déclenchement à l'heure dite, le rattrapage après un PC éteint, et
+  Linux ouvert par l'utilisateur pendant la copie.
 - Update PC : **lancé pour de vrai le 2026-12-17** (journaux de `%LOCALAPPDATA%\S\mises-a-jour`),
   les quatre couloirs ensemble, en moins d'une minute, aucun en échec : une mise à jour de Windows
   installée (Defender, avec l'autorisation UAC), `apt upgrade` fait (19 paquets), `winget upgrade --all` sans

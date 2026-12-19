@@ -155,7 +155,8 @@ icône `maj.ico`, dessinée par `logo.py`) :
   sortie : 0 fait, 1 refusé, 2 n'a pas pu tout éteindre.
 - **Entretien de S** (`entretien.ps1`, copié à côté de l'application) : sauvegarde du
   bureau (réglages, places des étoiles, épingles), des favoris de S-Web et d'Ubuntu, puis
-  mises à jour d'Ubuntu et de Windows. Détail, et comment restaurer, dans
+  mises à jour d'Ubuntu et de Windows. La sauvegarde se fait aussi seule chaque semaine
+  (`windows\sauvegarde-auto.ps1`). Détail, et comment restaurer, dans
   `windows\LISEZ-MOI.md`.
 
 **Les bandeaux de Windows sont cachés pendant que Constellation tourne** : sinon
