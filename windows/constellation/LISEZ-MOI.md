@@ -153,8 +153,9 @@ icône `maj.ico`, dessinée par `logo.py`) :
   mémoire est rendue, par la bulle si Constellation tourne, sinon par une boîte.
   `--oui` ne demande rien, `--verifier` dit seulement ce qu'il ferait. Codes de
   sortie : 0 fait, 1 refusé, 2 n'a pas pu tout éteindre.
-- **Entretien de S** (`entretien.ps1`, copié à côté de l'application) : sauvegarde
-  d'Ubuntu, mises à jour d'Ubuntu, mises à jour de Windows. Détail dans
+- **Entretien de S** (`entretien.ps1`, copié à côté de l'application) : sauvegarde du
+  bureau (réglages, places des étoiles, épingles), des favoris de S-Web et d'Ubuntu, puis
+  mises à jour d'Ubuntu et de Windows. Détail, et comment restaurer, dans
   `windows\LISEZ-MOI.md`.
 
 **Les bandeaux de Windows sont cachés pendant que Constellation tourne** : sinon

@@ -49,7 +49,7 @@ bas), installer F-Droid et Aurora Store, activer « Share user folders ».
 | `partage.ps1` | Le dossier commun à Windows, Linux et Android | utilisateur |
 | `update-pc.ps1` | **Update PC** : toutes les mises à jour de Windows, Linux et Android en parallèle (voir plus bas) | utilisateur, une invite admin |
 | `update-windows.ps1`, `update-android.ps1` | Les couloirs Windows Update et Android d'`update-pc.ps1` | utilisateur |
-| `entretien.ps1` | Sauvegarde d'Ubuntu, mises à jour d'Ubuntu, de WSL et de Windows (voir plus bas) | utilisateur |
+| `entretien.ps1` | Sauvegarde du bureau de S et d'Ubuntu, mises à jour d'Ubuntu, de WSL et de Windows (voir plus bas) | utilisateur |
 | `linux\installer-linux.sh` | Dans Ubuntu : liens et notifications vers Windows | root dans Ubuntu |
 
 Lancement :
@@ -151,7 +151,7 @@ seconde, puis un bilan. Rien n'est redémarré : si Windows en veut un, le bilan
 
     -Verifier                     chaque couloir dit ce qu'il ferait ; rien n'est installé ni ouvert
     -SansWindows, -SansProgrammes, -SansLinux, -SansAndroid   saute un couloir
-    -AvecSauvegarde               sauvegarde d'abord Ubuntu (~1,5 Go) ; « Entretien de S » le fait toujours
+    -AvecSauvegarde               sauvegarde d'abord le bureau et Ubuntu (~1,7 Go) ; « Entretien de S » le fait toujours
     -SansPause                    ne demande pas d'appuyer sur Entrée à la fin
 
 Le journal de chaque couloir est dans `%LOCALAPPDATA%\S\mises-a-jour` (écrasé à chaque fois).
@@ -190,9 +190,13 @@ relancer Update PC suffit.
 
 **« Entretien de S »** (menu Démarrer) ou `entretien.ps1` fait, dans l'ordre :
 
-1. une **sauvegarde d'Ubuntu** (`wsl --export`) dans `%USERPROFILE%\Sauvegardes-S`, après avoir
-   vérifié la place (1,2 fois la taille du disque d'Ubuntu + 1 Go) ; elle garde les
-   deux dernières. Elle saute si Linux est ouvert (sauf `-Forcer`) ;
+1. une **sauvegarde**, relue en entier avant d'être gardée :
+   - **le bureau de S et les favoris de S-Web** (`Bureau-<date>.zip`, quelques Mo, les dix
+     dernières copies) : réglages, places des étoiles, épingles, favoris. Pas les icônes ni
+     l'inventaire, que Constellation refait, ni ce qui n'a de sens que pour la session en cours ;
+   - **Ubuntu en entier** (`Ubuntu-<date>.tar`, `wsl --export`, les deux dernières), après avoir
+     vérifié la place (1,2 fois la taille du disque d'Ubuntu + 1 Go). Sautée si Linux est
+     ouvert (sauf `-Forcer`) ;
 2. les **mises à jour d'Ubuntu** (`apt update`, puis `upgrade`), puis **WSL lui-même**
    (`wsl --update`, sauté si Linux est ouvert) ;
 3. les **mises à jour des programmes Windows** (`winget upgrade --all`).
@@ -201,6 +205,39 @@ relancer Update PC suffit.
     -SansSauvegarde, -SansUbuntu, -SansWsl, -SansWinget   saute une étape
     -Garder 2          nombre de sauvegardes gardées
     -Dossier <chemin>  autre dossier de sauvegarde
+    -SansUbuntu -SansWsl -SansWinget   la sauvegarde seule (une minute)
+
+**Où vont les sauvegardes.** Dans `Sauvegardes-S`, à la racine d'un **autre disque que celui de
+Windows** : interne et NTFS, jamais un disque USB. S'il n'y en a pas, dans
+`%USERPROFILE%\Sauvegardes-S`, et le script avertit qu'une panne de ce disque emporterait
+aussi les sauvegardes. Le dossier neuf n'est ouvert qu'au compte, au système et aux
+administrateurs, parce qu'Ubuntu porte des clés.
+
+**Ce qui n'est pas sauvegardé :** les fichiers personnels de Windows (OneDrive s'en charge
+pour le Bureau, Documents et Images), les programmes, Android.
+
+### Restaurer
+
+**Le bureau :** « Quitter Constellation », puis, dans PowerShell (une ligne), et relancer
+Constellation :
+
+```powershell
+Expand-Archive -Force D:\Sauvegardes-S\Bureau-AAAA-MM-JJ-HHMM.zip "$env:LOCALAPPDATA\S"
+```
+
+**Ubuntu, à côté de celui qui existe** (rien n'est perdu, on peut y reprendre un fichier) :
+
+```powershell
+wsl --import Ubuntu-rendu C:\S-outils\ubuntu-rendu D:\Sauvegardes-S\Ubuntu-AAAA-MM-JJ-HHMM.tar
+```
+
+**Ubuntu, à la place de celui qui existe :** d'abord `wsl --unregister Ubuntu`, qui
+**efface l'Ubuntu présent pour de bon**, puis la même commande avec le nom `Ubuntu` (les
+scripts de S cherchent ce nom). Sur un Windows neuf, la seconde commande suffit. Un Ubuntu
+importé ouvre en `root`, comme celui de ce PC.
+
+Après une réinstallation de Windows, ouvrir `Sauvegardes-S` demande l'accord de
+l'administrateur : le dossier appartient à l'ancien compte.
 
 Android n'est ni sauvegardé ni mis à jour par ce script : WSABuilds ne reçoit plus de
 mises à jour, et ses applications se mettent à jour par F-Droid et Aurora Store (voir
@@ -216,16 +253,20 @@ Update PC). Windows Update non plus : c'est `update-windows.ps1`, lancé par Upd
   (`partage`) a été refaite pour de vrai. **Jamais essayés** : les installations
   par winget, l'installation de WSL et d'Ubuntu sur un Windows neuf, l'autorisation
   administrateur (UAC) et la reprise après redémarrage.
-- `entretien.ps1` : essayés pour de vrai, la sauvegarde d'Ubuntu (1,5 Go, relue, rotation
-  comprise) et `-Verifier`. **Jamais essayés** : `apt upgrade` et `winget upgrade --all` pour
-  de vrai (ce jour-là, 199 paquets d'Ubuntu et 2 programmes Windows attendaient une mise à
-  jour), et une restauration depuis la sauvegarde (`wsl --import`).
-- Update PC : essayé pour de vrai, **le mode `-Verifier` des quatre couloirs ensemble** (17 s),
-  le couloir Android (F-Droid et Aurora Store s'ouvrent), l'icône sur le bureau de
-  Constellation, et le processus d'installation de Windows Update **sans** droits
-  d'administrateur (il échoue proprement, rien d'installé). **Jamais essayés pour de vrai** :
-  l'installation par Windows Update (l'autorisation UAC), `winget upgrade --all`,
-  `apt upgrade`, `wsl --update`, et les quatre couloirs en vrai au même moment.
+- La sauvegarde d'`entretien.ps1` : `essais\essai-entretien.ps1` (30 s) la joue avec un faux
+  Ubuntu et la met en échec (export raté, archive coupée, fichier bloqué, Linux ouvert, un
+  seul disque). Faite et **restaurée pour de vrai le 2026-12-19** : Ubuntu (1,7 Go, 62 s)
+  importé sous un autre nom, démarré, puis comparé au vrai : 38 490 fichiers sur 38 501
+  identiques, droits et propriétaires compris ; les onze autres sont des journaux, des caches
+  et deux réglages qu'Ubuntu réécrit à son démarrage. Les 21 fichiers du bureau, déballés à côté,
+  sont lus par le noyau de Constellation. **Jamais essayés** : remettre l'un ou l'autre **à la
+  place** du vrai, et sur un Windows neuf.
+- Update PC : **lancé pour de vrai le 2026-12-17** (journaux de `%LOCALAPPDATA%\S\mises-a-jour`),
+  les quatre couloirs ensemble, en moins d'une minute, aucun en échec : une mise à jour de Windows
+  installée (Defender, avec l'autorisation UAC), `apt upgrade` fait (19 paquets), `winget upgrade --all` sans
+  rien à mettre à jour, F-Droid ouvert. **Jamais vus** : `wsl --update` (sauté ce jour-là, Linux
+  était ouvert), une mise à jour de Windows qui demande un redémarrage, et winget installant
+  vraiment quelque chose par ce chemin.
 - « Libérer la mémoire » : essayé avec Linux seul et avec Linux + Android (les deux se
   sont éteints), réponses Oui et Non de la boîte comprises.
 - Les fonctions propres de l'image bootc (lanceurs, menu, outils) ne sont pas encore portées.

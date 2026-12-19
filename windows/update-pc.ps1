@@ -16,7 +16,7 @@
 #
 #   -Verifier         chaque couloir dit ce qu'il ferait ; rien n'est installe ni ouvert
 #   -SansWindows -SansProgrammes -SansLinux -SansAndroid   saute un couloir
-#   -AvecSauvegarde   le couloir Linux sauvegarde d'abord Ubuntu (wsl --export, ~1,5 Go),
+#   -AvecSauvegarde   le couloir Linux sauvegarde d'abord le bureau de S et Ubuntu (~1,7 Go),
 #                     ce que fait deja "Entretien de S" ; ici c'est en option, pour aller vite
 #   -SansPause        ne demande pas d'appuyer sur Entree a la fin
 #

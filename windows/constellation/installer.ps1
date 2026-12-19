@@ -87,7 +87,7 @@ $r = $coquille.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs
 $r.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $r.Arguments = "-NoProfile -ExecutionPolicy RemoteSigned -File `"$app\entretien.ps1`""
 $r.WorkingDirectory = $app
-$r.Description = "Sauvegarde Ubuntu, met a jour Ubuntu et les programmes Windows"
+$r.Description = "Sauvegarde le bureau de S et Ubuntu, met a jour Ubuntu et les programmes Windows"
 $r.IconLocation = "$icone,0"
 $r.Save()
 

@@ -1,7 +1,10 @@
 # Entretien de S sous Windows : une seule commande pour les trois mondes.
 #
-#   1. sauvegarde d'Ubuntu (wsl --export) dans %USERPROFILE%\Sauvegardes-S, AVANT
-#      tout changement ; les 2 dernieres sont gardees ;
+#   1. sauvegarde, AVANT tout changement, dans \Sauvegardes-S d'un AUTRE disque que
+#      celui de Windows s'il y en a un (sinon %USERPROFILE%\Sauvegardes-S, et il le dit) :
+#        1a. le bureau de S (reglages, places des etoiles, epingles) et les favoris de
+#            S-Web : quelques Mo, les 10 dernieres copies sont gardees ;
+#        1b. Ubuntu en entier (wsl --export) ; les 2 dernieres sont gardees ;
 #   2. mise a jour d'Ubuntu (apt update + upgrade, sans rien retirer) ;
 #   3. mise a jour des programmes Windows (winget upgrade --all).
 #
@@ -9,26 +12,26 @@
 #                   disponibles) et ne change rien, sauf la LISTE des paquets
 #                   d'Ubuntu (apt update), sans danger
 #   -SansSauvegarde / -SansUbuntu / -SansWinget   saute une etape
-#                   (-SansUbuntu -SansWinget : la sauvegarde seule)
+#                   (-SansUbuntu -SansWsl -SansWinget : la sauvegarde seule)
 #   -SansWsl        ne met pas a jour WSL lui-meme (noyau Linux, WSLg) apres Ubuntu
 #   -SansPause      ne demande pas d'appuyer sur Entree a la fin
 #   -SansBulle      ne laisse pas de message dans la bulle de Constellation
 #                   (update-pc.ps1 lance ce script par morceaux et parle seul)
 #   -Forcer         sauvegarde Ubuntu meme si des fenetres Linux sont ouvertes
 #                   (elles se ferment : ce qui n'y est pas enregistre est perdu)
-#   -Dossier        ou ranger les sauvegardes
-#   -Garder         combien de sauvegardes garder (2)
+#   -Dossier        ou ranger les sauvegardes (au lieu de l'autre disque)
+#   -Garder         combien de sauvegardes d'Ubuntu garder (2)
 #
 # ANDROID : ni sauvegarde ni mise a jour ici. WSA (2407) ne recoit plus de mises a
 # jour de securite (le garder eteint au repos), et ses applications se mettent
 # a jour par F-Droid et Aurora.
 #
 # POURQUOI LA SAUVEGARDE PASSE EN PREMIER : une mise a jour qui tourne mal se
-# rattrape avec ce qui existait avant elle (wsl --import Ubuntu <dossier> <tar>).
+# rattrape avec ce qui existait avant elle. RESTAURER : voir windows\LISEZ-MOI.md.
 #
 # CE QUE CA NE FAIT PAS : Windows Update (voir update-windows.ps1, lance avec le reste
 # par update-pc.ps1) ; mettre a jour un programme que winget ne connait pas ;
-# sauvegarder ce qui est hors d'Ubuntu.
+# sauvegarder les fichiers personnels de Windows, les programmes, ni Android.
 param(
   [switch]$Verifier,
   [switch]$SansSauvegarde,
@@ -38,7 +41,7 @@ param(
   [switch]$Forcer,
   [switch]$SansPause,
   [switch]$SansBulle,
-  [string]$Dossier = (Join-Path $env:USERPROFILE 'Sauvegardes-S'),
+  [string]$Dossier = '',
   [int]$Garder = 2,
   [string]$Distribution = 'Ubuntu'
 )
@@ -95,9 +98,159 @@ function Fenetres-Linux-Ouvertes {
   return $true
 }
 
+# LA DESTINATION SE VERIFIE, ELLE NE SE SUPPOSE PAS (regle reprise de s-sauvegarder) : une
+# copie sur le disque de Windows ne protege pas d'une panne de ce disque. On prend un disque
+# interne, NTFS, qui n'est pas celui de Windows : d'abord celui qui porte deja des
+# sauvegardes, sinon le plus vide. Jamais un disque USB : il peut manquer, ou etre a autre chose.
+function Numero-Disque($lettre) {
+  try { return (Get-Partition -DriveLetter $lettre -ErrorAction Stop).DiskNumber } catch { return $null }
+}
+
+function Dossier-Sur-Autre-Disque {
+  try {
+    $windows = Numero-Disque $env:SystemDrive.Substring(0, 1)
+    if ($null -eq $windows) { return $null }
+    $choix = foreach ($p in Get-Partition -ErrorAction Stop) {
+      if (-not $p.DriveLetter -or $p.DiskNumber -eq $windows) { continue }
+      if ((Get-Disk -Number $p.DiskNumber).BusType -notin 'SATA', 'ATA', 'NVMe', 'SAS', 'RAID') { continue }
+      $v = Get-Volume -DriveLetter $p.DriveLetter
+      if ($v.FileSystem -ne 'NTFS' -or $v.DriveType -ne 'Fixed') { continue }
+      $d = "$($p.DriveLetter):\Sauvegardes-S"
+      [pscustomobject]@{ Dossier = $d; Deja = (Test-Path $d); Libre = $v.SizeRemaining }
+    }
+    return ($choix | Sort-Object Deja, Libre -Descending | Select-Object -First 1).Dossier
+  }
+  catch { return $null }
+}
+
+# Hors du profil, un dossier neuf serait lisible par tous les comptes du PC ; or Ubuntu porte
+# des cles et des mots de passe. Il n'est donc ouvert qu'a ce compte, au systeme et aux
+# administrateurs. Un dossier qui existe deja garde ses droits.
+function Preparer-Dossier {
+  if (Test-Path $Dossier) { return }
+  New-Item -ItemType Directory -Force $Dossier | Out-Null
+  $moi = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  & icacls.exe $Dossier /inheritance:r /grant:r "*${moi}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { Write-Host "Les droits de $Dossier n'ont pas pu etre restreints." -ForegroundColor Yellow }
+}
+
+# Lu sans gener Constellation, qui remplace ces fichiers pendant qu'elle tourne.
+function Lire-Octets($chemin) {
+  $f = [IO.File]::Open($chemin, 'Open', 'Read', 'ReadWrite, Delete')
+  try { $m = New-Object IO.MemoryStream; $f.CopyTo($m); return , $m.ToArray() } finally { $f.Dispose() }
+}
+function Empreinte([byte[]]$octets) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { return [BitConverter]::ToString($sha.ComputeHash($octets)) } finally { $sha.Dispose() }
+}
+
+# Le bureau : tout ce que le dossier d'etat garde, SAUF ce que Constellation refait seule
+# (icones, qml, glyphes, inventaire) et ce qui n'a de sens que pour la session en cours :
+# remis plus tard, 'quitter' la fermerait, et gelees / barre / bandeaux lui feraient
+# reparer un plantage qui n'a pas eu lieu.
+$horsBureau = 'icones', 'qml', 'glyphes', 'notifications-recues', 'apps.json', 'gelees.json', 'journal.log',
+              'quitter', 'barre_windows_d_origine', 'bandeaux_windows_d_origine.json'
+
+function Fichiers-Du-Bureau {
+  $etat = if ($env:S_ETAT) { $env:S_ETAT } else { Join-Path $env:LOCALAPPDATA 'S\constellation' }
+  foreach ($source in @{ Nom = 'constellation'; Ou = $etat }, @{ Nom = 'sauvegardes-web'; Ou = (Join-Path $env:LOCALAPPDATA 'S\sauvegardes-web') }) {
+    if (-not (Test-Path $source.Ou)) { continue }
+    $racine = (Get-Item $source.Ou).FullName
+    foreach ($premier in Get-ChildItem $racine -Force) {
+      if ($premier.Name -in $horsBureau) { continue }
+      foreach ($f in Get-ChildItem $premier.FullName -Recurse -File -Force) {
+        if ($f.Extension -eq '.tmp') { continue }
+        [pscustomobject]@{ Chemin = $f.FullName; Date = $f.LastWriteTime
+                           Nom = $source.Nom + $f.FullName.Substring($racine.Length).Replace('\', '/') }
+      }
+    }
+  }
+}
+
+# Ecrit l'archive, puis la ROUVRE et compare chaque fichier : une copie jamais relue ne prouve rien.
+function Ecrire-Bureau($fichiers, $cible) {
+  Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+  $provisoire = "$cible.partiel"
+  Remove-Item $provisoire -Force -ErrorAction SilentlyContinue
+  $attendu = @{}
+  $zip = [IO.Compression.ZipFile]::Open($provisoire, 'Create')
+  try {
+    foreach ($f in $fichiers) {
+      $octets = Lire-Octets $f.Chemin
+      $attendu[$f.Nom] = Empreinte $octets
+      $entree = $zip.CreateEntry($f.Nom)
+      $entree.LastWriteTime = $f.Date
+      $flux = $entree.Open()
+      try { $flux.Write($octets, 0, $octets.Length) } finally { $flux.Dispose() }
+    }
+  }
+  finally { $zip.Dispose() }
+  $zip = [IO.Compression.ZipFile]::OpenRead($provisoire)
+  try {
+    if ($zip.Entries.Count -ne $attendu.Count) { throw "l'archive relue a $($zip.Entries.Count) fichiers au lieu de $($attendu.Count)" }
+    foreach ($entree in $zip.Entries) {
+      $m = New-Object IO.MemoryStream
+      $flux = $entree.Open()
+      try { $flux.CopyTo($m) } finally { $flux.Dispose() }
+      if ((Empreinte $m.ToArray()) -ne $attendu[$entree.FullName]) { throw "relu different : $($entree.FullName)" }
+    }
+  }
+  finally { $zip.Dispose() }
+  Move-Item $provisoire $cible -Force
+}
+
+# Un tar coupe (disque plein, panne) a l'air normal dans un dossier : on le lit jusqu'au bout.
+function Tar-Lisible($chemin) {
+  $avant = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'      # sinon une ligne d'avertissement de tar arrete le script
+  try {
+    $n = 0; $passwd = $false
+    & "$env:SystemRoot\System32\tar.exe" -tf $chemin 2>$null | ForEach-Object { $n++; if ($_ -match '^(\./)?etc/passwd$') { $passwd = $true } }
+    return ($LASTEXITCODE -eq 0 -and $n -gt 0 -and $passwd)
+  }
+  finally { $ErrorActionPreference = $avant }
+}
+
 # --------------------------------------------------------------------------- 1
 if (-not $SansSauvegarde) {
-  Titre "1. Sauvegarde d'$Distribution"
+  Titre '1a. Sauvegarde du bureau de S et des favoris'
+  if (-not $Dossier) { $Dossier = Dossier-Sur-Autre-Disque }
+  if (-not $Dossier) { $Dossier = Join-Path $env:USERPROFILE 'Sauvegardes-S' }
+  $Dossier = [IO.Path]::GetFullPath($Dossier)
+  $memeDisque = (Numero-Disque $Dossier.Substring(0, 1)) -eq (Numero-Disque $env:SystemDrive.Substring(0, 1))
+  Write-Host "Sauvegardes dans $Dossier"
+  if ($memeDisque) {
+    Write-Host 'ATTENTION : c est le disque de Windows. Si ce disque tombe en panne, les sauvegardes partent avec.' -ForegroundColor Yellow
+  }
+  try {
+    $fichiers = @(Fichiers-Du-Bureau)
+    $cible = Join-Path $Dossier ('Bureau-{0}.zip' -f (Get-Date -Format 'yyyy-MM-dd-HHmm'))
+    if (-not $fichiers.Count) {
+      Write-Host 'Ni bureau de S ni favoris sur ce compte : rien a sauvegarder.'
+      $bilan.Add('bureau : rien a sauvegarder')
+    }
+    elseif ($Verifier) {
+      Write-Host "Ecrirait : $cible ($($fichiers.Count) fichiers)"
+      $bilan.Add("bureau : pret ($($fichiers.Count) fichiers)")
+    }
+    else {
+      Preparer-Dossier
+      try { Ecrire-Bureau $fichiers $cible }
+      catch { Remove-Item "$cible.partiel" -Force -ErrorAction SilentlyContinue; throw }
+      Write-Host ("Sauvegarde ecrite et relue : {0} ({1} fichiers, {2:N1} Mo)" -f $cible, $fichiers.Count, ((Get-Item $cible).Length / 1MB))
+      Get-ChildItem $Dossier -Filter 'Bureau-*.partiel' | Remove-Item -Force
+      Get-ChildItem $Dossier -Filter 'Bureau-*.zip' | Sort-Object Name -Descending | Select-Object -Skip 10 |
+        ForEach-Object { Write-Host "Ancienne sauvegarde retiree : $($_.Name)"; Remove-Item $_.FullName -Force }
+      $bilan.Add("bureau : sauvegarde ($($fichiers.Count) fichiers)$(if ($memeDisque) { ', sur le disque de Windows' })")
+    }
+  }
+  catch {
+    Write-Host "Bureau : $($_.Exception.Message)" -ForegroundColor Red
+    $bilan.Add('bureau : ECHEC')
+    $echecs++
+  }
+
+  Titre "1b. Sauvegarde d'$Distribution"
   try {
     if (-not (Distribution-Presente)) { throw "la distribution $Distribution n'est pas installee" }
     # Le disque virtuel donne la taille ; la place libre doit la depasser avec de la marge.
@@ -128,21 +281,26 @@ if (-not $SansSauvegarde) {
     }
     else {
       Write-Host "Ecriture de $cible (quelques minutes)..."
-      New-Item -ItemType Directory -Force $Dossier | Out-Null
+      Preparer-Dossier
       & wsl.exe --terminate $Distribution | Out-Null
       $provisoire = "$cible.partiel"
-      & wsl.exe --export $Distribution $provisoire
+      $dit = (Wsl-Texte @('--export', $Distribution, $provisoire)).Trim([char]0, ' ', "`r", "`n")
       if ($LASTEXITCODE -ne 0 -or -not (Test-Path $provisoire) -or (Get-Item $provisoire).Length -lt 50MB) {
         Remove-Item $provisoire -Force -ErrorAction SilentlyContinue
-        throw "wsl --export a echoue (code $LASTEXITCODE)"
+        throw "wsl --export a echoue (code $LASTEXITCODE) $dit"
+      }
+      Write-Host 'Relecture...'
+      if (-not (Tar-Lisible $provisoire)) {
+        Remove-Item $provisoire -Force -ErrorAction SilentlyContinue
+        throw 'la sauvegarde ecrite ne se relit pas en entier : elle est jetee, les anciennes restent'
       }
       Move-Item $provisoire $cible
-      Write-Host ("Sauvegarde ecrite : {0}" -f (En-Go (Get-Item $cible).Length))
+      Write-Host ("Sauvegarde ecrite et relue : {0}" -f (En-Go (Get-Item $cible).Length))
       # Garder les plus recentes. Un fichier .partiel d'un essai interrompu part avec.
       Get-ChildItem $Dossier -Filter "$Distribution-*.partiel" -ErrorAction SilentlyContinue | Remove-Item -Force
       Get-ChildItem $Dossier -Filter "$Distribution-*.tar" | Sort-Object LastWriteTime -Descending |
         Select-Object -Skip ([Math]::Max(1, $Garder)) | ForEach-Object { Write-Host "Ancienne sauvegarde retiree : $($_.Name)"; Remove-Item $_.FullName -Force }
-      $bilan.Add("sauvegarde : faite ($(En-Go (Get-Item $cible).Length))")
+      $bilan.Add("sauvegarde : faite ($(En-Go (Get-Item $cible).Length))$(if ($memeDisque) { ', sur le disque de Windows' })")
     }
   }
   catch {
