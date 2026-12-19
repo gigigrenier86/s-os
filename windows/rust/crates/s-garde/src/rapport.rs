@@ -6,10 +6,24 @@ use std::path::Path;
 
 use crate::bandeaux::{self, Entree, Registre, VALEUR};
 use crate::barre::{self, ABM_GETSTATE, Win};
+use crate::geles::{self, Processus};
 use crate::json::Valeur;
 
 fn oui_non(b: bool) -> &'static str {
     if b { "oui" } else { "non" }
+}
+
+/// Les programmes que le garde reveillerait.
+pub fn geles<P: Processus>(p: &P, fichier: &Path) -> Vec<String> {
+    let notes = geles::lire(fichier);
+    if notes.is_empty() {
+        return vec!["Programmes figés par Constellation : aucun.".into()];
+    }
+    let la = notes.iter().filter(|&&g| p.est_la(g)).count();
+    vec![format!(
+        "Programmes figés par Constellation : {} processus noté(s), {la} encore là — le garde les réveillerait.",
+        notes.len()
+    )]
 }
 
 /// L'etat de la barre, des icones, et ce que `rendre()` ferait de la memoire.

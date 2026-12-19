@@ -1,11 +1,12 @@
 //! Les vrais appels de Windows, declares a la main : le garde doit peser le
-//! moins possible, et n'a besoin que d'une quinzaine de fonctions.
+//! moins possible, et n'a besoin que de vingt-quatre fonctions.
 
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
 use crate::bandeaux::Registre;
 use crate::barre::{Handle, Win};
+use crate::geles::{Gele, Processus};
 
 /// `APPBARDATA`, 48 octets sous Windows 64 bits.
 #[repr(C)]
@@ -46,6 +47,13 @@ unsafe extern "system" {
     fn OpenMutexW(acces: u32, heritable: i32, nom: *const u16) -> isize;
     fn WaitForSingleObject(h: isize, delai: u32) -> u32;
     fn CloseHandle(h: isize) -> i32;
+    fn GetProcessTimes(
+        h: isize,
+        creation: *mut u64,
+        sortie: *mut u64,
+        noyau: *mut u64,
+        utilisateur: *mut u64,
+    ) -> i32;
     fn AttachConsole(pid: u32) -> i32;
     fn GetStdHandle(numero: u32) -> isize;
     fn SetStdHandle(numero: u32, h: isize) -> i32;
@@ -58,6 +66,11 @@ unsafe extern "system" {
         attributs: u32,
         modele: isize,
     ) -> isize;
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtResumeProcess(h: isize) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -295,6 +308,47 @@ impl Registre for Reel {
     }
 }
 
+const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+
+/// Un processus ouvert, referme a la fin de la portee. Tant qu'il est ouvert,
+/// Windows ne redonne pas son numero a un autre.
+struct Ouvert(isize);
+
+impl Drop for Ouvert {
+    fn drop(&mut self) {
+        // SAFETY: le handle vient d'une ouverture reussie, et n'est ferme qu'ici.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Ouvre le processus, seulement s'il est ne a l'heure notee.
+fn ouvrir_le_meme(g: Gele, acces: u32) -> Option<Ouvert> {
+    // SAFETY: aucun pointeur.
+    let h = unsafe { OpenProcess(acces | PROCESS_QUERY_LIMITED_INFORMATION, 0, g.pid) };
+    if h == 0 {
+        return None;
+    }
+    let ouvert = Ouvert(h);
+    let (mut ne, mut a, mut b, mut c) = (0u64, 0u64, 0u64, 0u64);
+    // SAFETY: quatre FILETIME (deux mots de 32 bits, le bas d'abord : un u64) qui
+    // vivent pendant l'appel.
+    let lu = unsafe { GetProcessTimes(ouvert.0, &mut ne, &mut a, &mut b, &mut c) };
+    (lu != 0 && ne == g.naissance).then_some(ouvert)
+}
+
+impl Processus for Reel {
+    fn est_la(&self, g: Gele) -> bool {
+        ouvrir_le_meme(g, 0).is_some()
+    }
+
+    fn reveiller(&self, g: Gele) -> bool {
+        // SAFETY: le handle porte le droit demande et vit pendant l'appel.
+        ouvrir_le_meme(g, PROCESS_SUSPEND_RESUME)
+            .is_some_and(|p| unsafe { NtResumeProcess(p.0) } >= 0)
+    }
+}
+
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const WAIT_TIMEOUT: u32 = 258;
 const INFINI: u32 = 0xFFFF_FFFF;
@@ -390,6 +444,64 @@ mod tests {
         if let Some(vue) = crate::barre::vue_du_bureau(&w) {
             w.send_message_timeout(vue, 0, 0, 0, 2, 3000);
         }
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtSuspendProcess(h: isize) -> i32;
+    }
+
+    #[test]
+    fn fige_puis_reveille_un_vrai_processus() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        // Un programme a nous, qui finit seul en une seconde s'il n'est pas fige.
+        let mut enfant = Command::new("ping.exe")
+            .args(["-n", "2", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = enfant.id();
+        let mut ne = 0u64;
+        // SAFETY: le processus est a nous ; les pointeurs vivent pendant l'appel.
+        unsafe {
+            let h = OpenProcess(
+                PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION,
+                0,
+                pid,
+            );
+            assert_ne!(h, 0);
+            let (mut a, mut b, mut c) = (0u64, 0u64, 0u64);
+            assert_ne!(GetProcessTimes(h, &mut ne, &mut a, &mut b, &mut c), 0);
+            assert!(NtSuspendProcess(h) >= 0);
+            CloseHandle(h);
+        }
+        let g = Gele { pid, naissance: ne };
+        let un_autre = Gele {
+            naissance: ne + 1,
+            ..g
+        };
+        assert!(Reel.est_la(g));
+        assert!(!Reel.est_la(un_autre));
+        assert!(
+            !Reel.reveiller(un_autre),
+            "une autre naissance : on n'y touche pas"
+        );
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(enfant.try_wait().unwrap().is_none(), "il est bien fige");
+
+        assert!(Reel.reveiller(g));
+        assert!(Reel.reveiller(g), "deux fois : sans effet de plus");
+        let debut = Instant::now();
+        while enfant.try_wait().unwrap().is_none() {
+            if debut.elapsed() > Duration::from_secs(10) {
+                enfant.kill().unwrap();
+                panic!("toujours fige");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(!Reel.est_la(Gele { pid: u32::MAX, ..g }));
     }
 
     #[test]

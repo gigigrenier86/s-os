@@ -146,7 +146,15 @@ attend la fin du processus PID (Constellation, plantage compris), puis rend la
 barre de Windows, les icônes du bureau et, si le troisième argument est donné,
 les bandeaux de notification. Programme Windows, **sans fenêtre de console** (il
 tourne en fond comme `pythonw`), sans aucune bibliothèque extérieure : les
-vingt-deux appels de Windows dont il a besoin sont déclarés à la main. 280 Ko.
+vingt-quatre appels de Windows dont il a besoin sont déclarés à la main. 290 Ko.
+
+**Il réveille aussi les programmes figés** (ajouté et posé le 2026-12-18 :
+voir « Mettre à jour `s-garde` » plus bas). `constellation/veille.py`
+suspend un programme dont les fenêtres sont rangées. Si Constellation plantait, il
+restait figé jusqu'à ce qu'on la rouvre. Le garde lit maintenant `gelees.json`, à côté
+de MEMOIRE_BARRE, et réveille ces programmes avant de rendre la barre. Il vérifie
+l'heure de naissance de chaque processus, et ne modifie pas le fichier. **Le garde
+Python ne le fait pas** : s'il prend le relais, le défaut demeure.
 
 - `--dry-run` ne cache ni ne change rien : il dit si Constellation est ouverte
   (le verrou `S.Constellation`, ouvert sans être créé), l'état de la barre et
@@ -256,6 +264,33 @@ Rust qui est en service ; sinon il tue Constellation de force, attend jusqu'à 2
 que la barre revienne, vérifie que `s-garde` a fini et que les deux mémoires sont
 effacées, et rend la barre lui-même si ce n'est pas le cas.
 
+### Mettre à jour `s-garde` : le réveil (posé le 2026-12-18)
+
+**Essayé de bout en bout le 2026-12-18** avec `essais/essai_reveil.py` : une fausse
+Constellation fige un programme factice avec le vrai `veille.py`, puis elle est tuée.
+
+| Garde | Le programme, une fois Constellation tuée |
+|---|---|
+| `s-garde.exe` du 2026-12-17 | reste figé |
+| le garde Python | reste figé |
+| le nouveau `s-garde.exe` | se réveille |
+
+Rejoué avec le nouveau : la barre (3 078 scénarios), les bandeaux (600) et l'attente,
+sans différence. **Non vérifié :** un vrai plantage de Constellation avec un vrai
+programme figé. **Non couvert :** un plantage dans l'instant, très court, où
+`veille.py` a suspendu un programme et ne l'a pas encore noté.
+
+Posé ainsi, pendant que Constellation tournait (Windows laisse renommer un programme
+ouvert). **Le nouveau garde sert au lancement suivant de Constellation** ; d'ici là,
+c'est l'ancien qui veille :
+
+    Rename-Item C:\S-outils\constellation\app\s-garde.exe s-garde-2026-12-17.exe
+    Copy-Item C:\S-outils\rust-target\release\s-garde.exe C:\S-outils\constellation\app\s-garde.exe
+
+**Ligne de retour en arrière** (Constellation fermée) :
+
+    Move-Item C:\S-outils\constellation\app\s-garde-2026-12-17.exe C:\S-outils\constellation\app\s-garde.exe -Force
+
 ## `s-memoire`
 
     s-memoire [--oui] [--verifier | --dry-run]
@@ -308,10 +343,12 @@ côté. Depuis le 2026-12-18, le raccourci « Libérer la mémoire » du menu D�
   1,2 Go rendus.
 - **Android, une fois**, une fenêtre ouverte : éteint, code 0, 625 Mo rendus.
 - **Le message** : Constellation prend le fichier déposé en moins d'une demi-seconde.
-- **Le raccourci du menu Démarrer**, Linux et Android éteints : « Rien à libérer ».
+- **Le raccourci du menu Démarrer**, Linux et Android éteints : la bulle « Rien à
+  libérer » s'affiche en 0,3 s, au premier plan, texte lu sur une image de sa fenêtre.
+  Elle ne reste que 3 s environ.
 
-**Non vérifié :** la bulle à l'écran (le fichier est pris, l'affichage n'a pas été
-relevé) ; la réponse « Non » avec Android ; Linux et Android éteints ensemble.
+**Non vérifié :** la bulle « Mémoire libérée » à l'écran (même chemin, seul le texte
+change) ; la réponse « Non » avec Android ; Linux et Android éteints ensemble.
 
 Compiler : `cargo build --release -p s-memoire`, depuis `windows/rust`.
 
@@ -377,6 +414,12 @@ lui sur la machine, et le retour en arrière doit tenir en une ligne.
 
 L'ordre : `s-deposer`, `s-ouvrir`, `s-notifier`, `s-garde`, `s-memoire`,
 `s-pont`. La coordination des fenêtres vient en dernier, et seulement si utile.
+
+**`s-pont` est en attente (2026-12-18).** Il ne remplacerait aucun script, et rien dans
+Constellation ne l'attend. Il n'allégerait rien non plus : les ponts Python qui tournent
+en boucle (liste des fenêtres, plein écran, boîte aux lettres, base des notifications)
+coûtent ensemble environ 0,25 % d'un cœur, mesuré avec 3 fenêtres ouvertes. À reprendre
+si un besoin précis apparaît.
 
 ## Les liaisons prévues
 

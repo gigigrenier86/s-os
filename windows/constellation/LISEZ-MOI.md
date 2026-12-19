@@ -103,7 +103,8 @@ qui a lancé autre chose que ses propres aides.
 
 La liste des programmes suspendus est écrite dans `gelees.json` (avec leur heure
 de naissance) : si Constellation est tuée net, la session suivante relâche tout
-au démarrage.
+au démarrage. Le garde Rust le fait dès le plantage depuis le 2026-12-18 (voir
+« Mettre à jour `s-garde` » dans `../rust/LISEZ-MOI.md`).
 
 ## Les notifications
 

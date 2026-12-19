@@ -4,13 +4,15 @@
 //! s-garde PID MEMOIRE_BARRE [MEMOIRE_BANDEAUX]
 //! ```
 //!
-//! attend la fin du processus PID (Constellation), puis rend la barre et, si
-//! le troisieme argument est la, les bandeaux de notification.
+//! attend la fin du processus PID (Constellation), puis reveille les programmes
+//! notes dans `gelees.json`, a cote de MEMOIRE_BARRE (voir `geles`), rend la
+//! barre et, si le troisieme argument est la, les bandeaux de notification.
 
 use std::path::PathBuf;
 
 use crate::bandeaux::{self, RACINE};
 use crate::barre;
+use crate::geles;
 use crate::rapport;
 use crate::systeme::{self, Reel};
 
@@ -18,6 +20,8 @@ const AIDE: &str = "\
 s-garde PID MEMOIRE_BARRE [MEMOIRE_BANDEAUX]
     Attend la fin du processus PID, puis rend la barre de Windows, les icônes
     du bureau et, si MEMOIRE_BANDEAUX est donné, les bandeaux de notification.
+    Réveille d'abord les programmes figés par Constellation, notés dans
+    gelees.json à côté de MEMOIRE_BARRE.
 
 s-garde --dry-run [PID [MEMOIRE_BARRE [MEMOIRE_BANDEAUX]]]
     Dit ce que le garde verrait et ferait. Ne cache ni ne change rien.
@@ -87,6 +91,8 @@ fn aide(code: i32) -> i32 {
 }
 
 fn tout_rendre(barre_memoire: &str, bandeaux_memoire: Option<&str>) {
+    // D'abord les programmes : un travail non enregistre vaut plus qu'une barre.
+    geles::reveiller(&Reel, &geles::fichier(barre_memoire.as_ref()));
     barre::rendre(&Reel, barre_memoire.as_ref());
     if let Some(m) = bandeaux_memoire {
         bandeaux::rendre(&mut Reel, &racine(), m.as_ref());
@@ -145,6 +151,12 @@ fn dry_run(pos: &[&str]) -> i32 {
                 return 2;
             }
         },
+    }
+    for ligne in rapport::geles(
+        &Reel,
+        &geles::fichier(barre_memoire.as_deref().unwrap_or("introuvable".as_ref())),
+    ) {
+        println!("{ligne}");
     }
     for ligne in rapport::barre(
         &Reel,
