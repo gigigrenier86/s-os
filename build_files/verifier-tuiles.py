@@ -77,6 +77,7 @@ def fen(ident, titre, active=False, reduite=False):
 
 
 def main():
+    verif.rendre_la_main()
     app = QGuiApplication(sys.argv[:1])
     moteur = QQmlApplicationEngine()
     plaintes = []

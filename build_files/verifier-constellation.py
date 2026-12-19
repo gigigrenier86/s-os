@@ -18,6 +18,7 @@ le conteneur de construction n'est pas la machine. Le leurre rend des donnees de
 la meme forme — c'est la scene qu'on verifie, pas l'inventaire.
 """
 
+import faulthandler
 import io
 import json
 import os
@@ -399,6 +400,33 @@ def concordance_du_pont_fenetres():
     return inconnus
 
 
+def rendre_la_main(limite=120):
+    """Une erreur imprevue, ou un controle trop long, finit en ECHEC.
+
+    Ces controles se deroulent dans des minuteurs, et Qt ne s'arrete pas quand
+    l'un d'eux leve une erreur : il l'affiche et continue d'attendre. Le pas
+    suivant n'est jamais programme, app.exec() ne rend jamais la main, et la
+    construction reste bloquee des heures sans dire pourquoi (constate le
+    2026-12-19 en provoquant l'erreur). Un controle dure quelques secondes ; la
+    limite est large pour une machine chargee.
+
+    os._exit, PAS app.exit : le code de sortie ne doit dependre de rien
+    d'autre, et surtout pas d'un « code » encore a zero.
+    """
+    def erreur(genre, valeur, trace):
+        sys.__excepthook__(genre, valeur, trace)
+        print("ECHEC : erreur imprevue dans le controle (voir ci-dessus).",
+              file=sys.stderr)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(1)
+
+    sys.excepthook = erreur
+    # Compte hors de Python : sort avec le code 1 meme si la scene tourne en
+    # rond, et affiche ou le controle en etait.
+    faulthandler.dump_traceback_later(limite, exit=True)
+
+
 def main():
     # SANS THEME DONNE, UN PASSAGE PAR THEME, chacun dans son propre
     # processus : un moteur QML neuf, comme a l'ouverture d'une session.
@@ -415,6 +443,7 @@ def main():
 
 
 def verifier_un_theme():
+    rendre_la_main()
     app = QGuiApplication(sys.argv[:1])
     # L'IMAGE QUE LE LEURRE PROPOSE COMME FOND DOIT EXISTER : la boite de
     # personnalisation en fait une miniature, et une image introuvable est un
