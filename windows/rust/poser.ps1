@@ -9,9 +9,9 @@
 #   - X.exe retire en X.exe.off                  -> retour en arriere voulu : on n'y touche pas.
 #
 # Rien n'est compile ici. Pour compiler, depuis windows\rust :
-#   cargo build --release -p s-garde -p s-memoire
+#   cargo build --release -p s-garde -p s-memoire -p s-inventaire
 
-$ProgrammesRust = 's-garde', 's-memoire'
+$ProgrammesRust = 's-garde', 's-memoire', 's-inventaire'
 
 # Comme cargo : si CARGO_TARGET_DIR est donne, c'est la et nulle part ailleurs.
 function Find-ProgrammeRust($nom) {

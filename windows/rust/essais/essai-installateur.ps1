@@ -58,10 +58,11 @@ function Get-Cible {
   $r = (New-Object -ComObject WScript.Shell).CreateShortcut($l[0].FullName)
   return "$(Split-Path $r.TargetPath -Leaf) $($r.Arguments)".Trim()
 }
-function Set-Compile($dossier, $garde, $memoire) {
+function Set-Compile($dossier, $garde, $memoire, $inventaire) {
   New-Item -ItemType Directory -Force "$dossier\release" | Out-Null
   [IO.File]::WriteAllText("$dossier\release\s-garde.exe", $garde)
   [IO.File]::WriteAllText("$dossier\release\s-memoire.exe", $memoire)
+  [IO.File]::WriteAllText("$dossier\release\s-inventaire.exe", $inventaire)
 }
 
 $avant = Get-Releve
@@ -70,23 +71,23 @@ $python = "pythonw.exe `"$app\liberer_memoire.py`""
 try {
   New-Item -ItemType Directory -Force "$menu\Programs", "$menu\Desktop", "$menu\Startup", "$t\local\S\constellation", "$t\rien", "$app" | Out-Null
   [IO.File]::WriteAllText("$t\installer.ps1", $texte)
-  Set-Compile "$t\v1" 'garde 1' 'memoire 1'
-  Set-Compile "$t\v2" 'garde 2' 'memoire 2'
-  $g = "$app\s-garde.exe"; $m = "$app\s-memoire.exe"
+  Set-Compile "$t\v1" 'garde 1' 'memoire 1' 'inventaire 1'
+  Set-Compile "$t\v2" 'garde 2' 'memoire 2' 'inventaire 2'
+  $g = "$app\s-garde.exe"; $m = "$app\s-memoire.exe"; $i = "$app\s-inventaire.exe"
 
   Write-Host '== PC neuf, rien de compile'
   $null = Invoke-Installateur "$t\rien"
   Write-Constat 'aucun exe pose' (-not (Test-Path "$app\*.exe"))
   Write-Constat 'le raccourci lance Python' ((Get-Cible) -eq $python)
-  Write-Constat 'Constellation est la, avec ses scripts Python' ((Test-Path "$app\constellation.py") -and (Test-Path "$app\barre_windows.py") -and (Test-Path "$app\liberer_memoire.py"))
+  Write-Constat 'Constellation est la, avec ses scripts Python' ((Test-Path "$app\constellation.py") -and (Test-Path "$app\barre_windows.py") -and (Test-Path "$app\liberer_memoire.py") -and (Test-Path "$app\releve.py") -and (Test-Path "$app\inventaire.ps1"))
 
   Write-Host '== les programmes sont compiles'
   $null = Invoke-Installateur "$t\v1"
-  Write-Constat 'les deux exe sont poses' (([IO.File]::ReadAllText($g) -eq 'garde 1') -and ([IO.File]::ReadAllText($m) -eq 'memoire 1'))
+  Write-Constat 'les trois exe sont poses' (([IO.File]::ReadAllText($g) -eq 'garde 1') -and ([IO.File]::ReadAllText($m) -eq 'memoire 1') -and ([IO.File]::ReadAllText($i) -eq 'inventaire 1'))
   Write-Constat 'le raccourci lance s-memoire.exe' ((Get-Cible) -eq 's-memoire.exe')
-  Write-Constat 'les scripts Python restent a cote' ((Test-Path "$app\barre_windows.py") -and (Test-Path "$app\liberer_memoire.py"))
+  Write-Constat 'les anciens scripts restent a cote' ((Test-Path "$app\barre_windows.py") -and (Test-Path "$app\liberer_memoire.py") -and (Test-Path "$app\releve.py") -and (Test-Path "$app\inventaire.ps1"))
   $s = Invoke-Installateur "$t\v1"
-  Write-Constat 'relance : deja a jour, aucune copie de trop' (([regex]::Matches($s, 'deja a jour')).Count -eq 2 -and -not (Test-Path "$app\*.avant"))
+  Write-Constat 'relance : deja a jour, aucune copie de trop' (([regex]::Matches($s, 'deja a jour')).Count -eq 3 -and -not (Test-Path "$app\*.avant"))
   $null = Invoke-Installateur "$t\rien"
   Write-Constat 'plus rien de compile : le Rust deja pose reste en service' (([IO.File]::ReadAllText($g) -eq 'garde 1') -and (Get-Cible) -eq 's-memoire.exe')
 
@@ -95,9 +96,9 @@ try {
   $tourne = Start-Process $g -ArgumentList '-n', '60', '127.0.0.1' -PassThru -WindowStyle Hidden
   $null = Invoke-Installateur "$t\v2"
   Write-Constat "l'ancien tourne encore" (-not $tourne.HasExited)
-  Write-Constat 'les nouveaux sont poses' (([IO.File]::ReadAllText($g) -eq 'garde 2') -and ([IO.File]::ReadAllText($m) -eq 'memoire 2'))
+  Write-Constat 'les nouveaux sont poses' (([IO.File]::ReadAllText($g) -eq 'garde 2') -and ([IO.File]::ReadAllText($m) -eq 'memoire 2') -and ([IO.File]::ReadAllText($i) -eq 'inventaire 2'))
   Write-Constat "les precedents sont gardes en .avant" ([IO.File]::ReadAllText("$m.avant") -eq 'memoire 1')
-  Set-Compile "$t\v3" 'garde 3' 'memoire 3'
+  Set-Compile "$t\v3" 'garde 3' 'memoire 3' 'inventaire 3'
   $s = Invoke-Installateur "$t\v3"
   Write-Constat ".avant tourne encore : s-garde n'est pas remplace, mais reste entier" ([IO.File]::ReadAllText($g) -eq 'garde 2')
   Write-Constat "et l'installation va au bout" ([IO.File]::ReadAllText($m) -eq 'memoire 3')
@@ -107,13 +108,16 @@ try {
   [IO.File]::WriteAllText("$g.off", 'un vieux .off')
   Move-Item $g "$g.off" -Force
   Move-Item $m "$m.off" -Force
+  Move-Item $i "$i.off" -Force
   $s = Invoke-Installateur "$t\v3"
-  Write-Constat 'les exe ne reviennent pas' (-not (Test-Path $g) -and -not (Test-Path $m))
+  Write-Constat 'les exe ne reviennent pas' (-not (Test-Path $g) -and -not (Test-Path $m) -and -not (Test-Path $i))
   Write-Constat 'le raccourci lance Python' ((Get-Cible) -eq $python)
   $null = Invoke-Installateur "$t\v3" '-GardeRust'
-  Write-Constat '-GardeRust remet s-garde, et lui seul' (([IO.File]::ReadAllText($g) -eq 'garde 3') -and -not (Test-Path $m))
+  Write-Constat '-GardeRust remet s-garde, et lui seul' (([IO.File]::ReadAllText($g) -eq 'garde 3') -and -not (Test-Path $m) -and -not (Test-Path $i))
   $null = Invoke-Installateur "$t\v3" '-MemoireRust'
   Write-Constat '-MemoireRust remet s-memoire et son raccourci' (([IO.File]::ReadAllText($m) -eq 'memoire 3') -and (Get-Cible) -eq 's-memoire.exe')
+  $null = Invoke-Installateur "$t\v3" '-InventaireRust'
+  Write-Constat '-InventaireRust remet s-inventaire' ([IO.File]::ReadAllText($i) -eq 'inventaire 3')
 } finally {
   if ($tourne -and -not $tourne.HasExited) { $tourne.Kill(); $tourne.WaitForExit() }
   if ($t -like '*\s-essai-installateur-*') { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }

@@ -1,20 +1,21 @@
 # Les ponts de S en Rust
 
-Migration progressive des ponts entre Windows, Linux et Android. **Quatre pièces
-sont en service : `s-ouvrir` et `s-notifier` dans Ubuntu, `s-garde` et `s-memoire` dans
-Windows** (voir plus bas). Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`,
-`s-notifier`, `s-garde` (**branché le 2026-12-17**) et `s-memoire` (**branché le
-2026-12-18**) ; les deux autres pièces, `s-pont` et `s-win`, sont vides.
+Migration progressive des ponts entre Windows, Linux et Android. **Cinq pièces sont en
+service : `s-ouvrir` et `s-notifier` dans Ubuntu, `s-garde`, `s-memoire` et
+`s-inventaire` dans Windows** (voir plus bas). Écrits : `s-proto`, `s-boite`,
+`s-deposer`, `s-ouvrir`, `s-notifier`, `s-garde` (**branché le 2026-12-17**),
+`s-memoire` (**branché le 2026-12-18**) et `s-inventaire` (**branché le 2026-12-19**) ;
+les deux autres pièces, `s-pont` et `s-win`, sont vides.
 
 ## Installer les versions Rust
 
-`windows\tout-installer.ps1` (étapes `ubuntu-liens` et `constellation`) pose les quatre
-programmes en service **s'ils sont compilés**. Il ne compile rien : sur un PC neuf sans
-Rust, ce sont les scripts d'origine qui servent. Pour passer au Rust, compiler depuis
+`windows\tout-installer.ps1` (étapes `ubuntu-liens` et `constellation`) pose ces cinq
+programmes **s'ils sont compilés**. Il ne compile rien : sur un PC neuf sans Rust, ce
+sont les scripts d'origine qui servent. Pour passer au Rust, compiler depuis
 `windows\rust` (ce qu'il faut installer est dans « Compiler »), puis relancer
 `tout-installer.ps1` :
 
-    cargo build --release -p s-garde -p s-memoire
+    cargo build --release -p s-garde -p s-memoire -p s-inventaire
     rustup target add x86_64-unknown-linux-musl
     cargo build --release --target x86_64-unknown-linux-musl -p s-ouvrir -p s-notifier
 
@@ -31,8 +32,8 @@ posé au prochain passage de l'installateur. Pour un essai, compiler ailleurs
 
 Les scripts d'origine sont toujours posés à côté. Dans Windows, la version précédente d'un
 programme remplacé reste en `.avant` ; si le remplacement échoue, l'ancien continue de
-servir. Pour revenir au Rust après un retour en arrière : `installer.ps1 -GardeRust` ou
-`-MemoireRust` dans Windows ; dans Ubuntu, effacer `/usr/local/bin/s-ouvrir` ou
+servir. Pour revenir au Rust après un retour en arrière : `installer.ps1 -GardeRust`,
+`-MemoireRust` ou `-InventaireRust` dans Windows ; dans Ubuntu, effacer `/usr/local/bin/s-ouvrir` ou
 `/usr/local/bin/s-notifier-rust`, puis relancer `installer-linux.sh`.
 
 La règle est écrite une fois par monde : `poser.ps1` (ici) et `linux/installer-linux.sh`,
@@ -408,6 +409,67 @@ après un retour en arrière.
 
     Move-Item C:\S-outils\constellation\app\s-memoire.exe C:\S-outils\constellation\app\s-memoire.exe.off -Force; $r = (New-Object -ComObject WScript.Shell).CreateShortcut((Get-Item "$([Environment]::GetFolderPath('Programs'))\Lib*rer la m*moire.lnk").FullName); $r.TargetPath = 'C:\S-outils\constellation\venv\Scripts\pythonw.exe'; $r.Arguments = '"C:\S-outils\constellation\app\liberer_memoire.py"'; $r.Save()
 
+## `s-inventaire`
+
+    s-inventaire
+    s-inventaire --raccourcis DOSSIER...    (pour les essais)
+
+Le remplaçant de `constellation/inventaire.ps1` : la liste des programmes du menu
+Démarrer (Windows, Linux, Android), en JSON, mêmes champs et même ordre. Il lit le
+dossier des applications de Windows, celui de `Get-StartApps`, et les raccourcis des
+deux menus Démarrer. Il ne lance et ne modifie rien. Code 0 : la liste est complète ;
+sinon rien n'est écrit sur la sortie. 192 Ko, sans bibliothèque extérieure.
+
+Constellation redemande cette liste toutes les deux minutes. Mesuré le 2026-12-19, six
+passages de chaque, en alternance :
+
+| | Durée | Processeur | Soit, en permanence |
+|---|---|---|---|
+| `inventaire.ps1` | 1,7 s | 1,7 s | 1,4 % d'un cœur |
+| `s-inventaire.exe` | 0,54 s | 0,4 s | 0,34 % d'un cœur |
+
+Ce qui reste est le temps de Windows : 3 ms par application pour la nommer, 3 ms par
+raccourci pour l'ouvrir.
+
+**Comparé au script le 2026-12-19** avec `essais/comparer_inventaire.py` :
+
+- **la vraie liste** : 106 programmes, mêmes champs, même ordre ;
+- **un faux menu Démarrer** de 27 cas (doublons, raccourcis et dossiers cachés, fichiers
+  abîmés ou vides, cibles absentes, dossiers, objets sans chemin, accents) : même liste ;
+- **chaque raccourci** des vrais menus et du faux, 110 en tout : même lecture ;
+- **`noyau.py`, de bout en bout sur une copie** : `apps.json` identique au caractère près,
+  et identique à celui de la Constellation ouverte.
+
+Le comparateur refuse trois versions cassées exprès (premier doublon au lieu du dernier,
+raccourcis cachés gardés, liste non triée).
+
+**Différence voulue :** `WScript.Shell` remplace par « ? » les lettres hors de la langue
+de Windows (日本, émojis) et coupe les arguments très longs ; `s-inventaire` les rend
+entiers. Aucun programme de cette machine n'est concerné.
+
+**Non vérifié :** une autre machine, un Windows dans une autre langue, un programme
+installé ou retiré pendant que Constellation tourne.
+
+### Brancher `s-inventaire` (en service depuis le 2026-12-19)
+
+Vu sur le vrai bureau : au relevé de 00:18:47, Constellation lance `s-inventaire.exe` et
+réécrit `apps.json` dans la même seconde, avec ses 104 programmes.
+
+`constellation/releve.py` (nouveau) lance `s-inventaire.exe` s'il est posé à côté de
+`constellation.py`. S'il manque, échoue, ne finit pas en 20 s ou rend autre chose qu'une
+liste de programmes, `inventaire.ps1` prend le relais, et le journal le dit une fois.
+`noyau.py` passe par lui. Essai : `essais/essai_releve_py.py`.
+
+`constellation/installer.ps1` pose l'exécutable s'il est compilé. À la main, puis
+relancer Constellation :
+
+    Copy-Item windows\constellation\releve.py, windows\constellation\noyau.py C:\S-outils\constellation\app -Force
+    Copy-Item C:\S-outils\rust-target\release\s-inventaire.exe C:\S-outils\constellation\app\s-inventaire.exe -Force
+
+**Ligne de retour en arrière**, sans rien relancer (le script reprend au relevé suivant) :
+
+    Move-Item C:\S-outils\constellation\app\s-inventaire.exe C:\S-outils\constellation\app\s-inventaire.exe.off -Force
+
 ## Les bancs de comparaison
 
 Les scripts qui ont servi à comparer chaque pièce à l'ancienne sont dans le dossier
@@ -447,10 +509,11 @@ lui sur la machine, et le retour en arrière doit tenir en une ligne.
 | `s-notifier` | programme Linux | notifications vers la bulle | `linux/s-notifier.py` |
 | `s-garde` | programme Windows | rendre la barre de Windows | le gardien de `barre_windows.py` |
 | `s-memoire` | programme Windows | libérer la mémoire | `liberer_memoire.py` |
+| `s-inventaire` | programme Windows | la liste des programmes installés | `inventaire.ps1` |
 | `s-pont` | programme Windows | parler à Constellation | |
 
 L'ordre : `s-deposer`, `s-ouvrir`, `s-notifier`, `s-garde`, `s-memoire`,
-`s-pont`. La coordination des fenêtres vient en dernier, et seulement si utile.
+`s-inventaire`, `s-pont`. La coordination des fenêtres vient en dernier, et seulement si utile.
 
 **`s-pont` est en attente (2026-12-18).** Il ne remplacerait aucun script, et rien dans
 Constellation ne l'attend. Il n'allégerait rien non plus : les ponts Python qui tournent

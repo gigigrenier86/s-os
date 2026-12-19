@@ -229,6 +229,10 @@ name = "s-garde"
 version = "0.1.0"
 
 [[package]]
+name = "s-inventaire"
+version = "0.1.0"
+
+[[package]]
 name = "s-memoire"
 version = "0.1.0"
 dependencies = [

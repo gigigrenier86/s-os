@@ -1,0 +1,9 @@
+[package]
+name = "s-inventaire"
+description = "La liste des programmes du menu Demarrer, en JSON."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Aucune dependance : les appels de Windows sont declares a la main (systeme.rs).
+[dependencies]

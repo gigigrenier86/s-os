@@ -2,14 +2,15 @@
 # Avec -Demarrage, elle s'ouvre aussi a chaque ouverture de session.
 # Demande : Python 3.12 (winget install --id Python.Python.3.12 -e --scope user).
 #
-# Les programmes en Rust (s-garde.exe, s-memoire.exe) sont poses a cote de
-# constellation.py s'ils sont compiles ; sinon, les versions Python servent, comme avant.
-# La regle est dans windows\rust\poser.ps1. Les scripts Python restent toujours a cote.
+# Les programmes en Rust (s-garde.exe, s-memoire.exe, s-inventaire.exe) sont poses a cote
+# de constellation.py s'ils sont compiles ; sinon, les scripts servent, comme avant.
+# La regle est dans windows\rust\poser.ps1. Les anciens scripts restent toujours a cote.
 #
-# Retour en arriere : voir "Brancher s-garde" et "Brancher s-memoire" dans
-# windows\rust\LISEZ-MOI.md. Il tient : cet installateur ne repose pas un programme qui a
-# ete renomme en .off. Pour le remettre : -GardeRust ou -MemoireRust.
-param([switch]$Demarrage, [switch]$GardeRust, [switch]$MemoireRust)
+# Retour en arriere : voir "Brancher s-garde", "Brancher s-memoire" et "Brancher
+# s-inventaire" dans windows\rust\LISEZ-MOI.md. Il tient : cet installateur ne repose pas
+# un programme qui a ete renomme en .off. Pour le remettre : -GardeRust, -MemoireRust ou
+# -InventaireRust.
+param([switch]$Demarrage, [switch]$GardeRust, [switch]$MemoireRust, [switch]$InventaireRust)
 $ErrorActionPreference = 'Stop'
 $base = 'C:\S-outils\constellation'
 $app = Join-Path $base 'app'
@@ -40,6 +41,7 @@ Copy-Item "$depot\files\usr\share\s\constellation\glyphes\*" "$app\glyphes" -For
 . "$PSScriptRoot\..\rust\poser.ps1"
 Install-ProgrammeRust 's-garde' $app -Force:$GardeRust
 Install-ProgrammeRust 's-memoire' $app -Force:$MemoireRust
+Install-ProgrammeRust 's-inventaire' $app -Force:$InventaireRust
 
 $coquille = New-Object -ComObject WScript.Shell
 $dossiers = @([Environment]::GetFolderPath('Programs'))

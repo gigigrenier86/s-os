@@ -206,6 +206,7 @@ associe.
 | `materiel.py` | son et luminosité |
 | `glisser.py` | fichier glissé sur une icône |
 | `veille.py` | suspension des programmes rangés |
+| `releve.py` | demande la liste du menu Démarrer à `s-inventaire.exe` s'il est posé, sinon à `inventaire.ps1` |
 | `inventaire.ps1` | la liste du menu Démarrer |
 
 Journal : `%LOCALAPPDATA%\S\constellation\journal.log`.

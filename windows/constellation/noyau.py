@@ -25,13 +25,13 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QImage, QImageReader
 
 import glisser
+import releve
 import win32
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 ETAT = os.environ.get("S_ETAT") or os.path.join(os.environ["LOCALAPPDATA"], "S", "constellation")
 ICONES = os.path.join(ETAT, "icones")
 EPINGLEES_PAR_DEFAUT = 7
-SANS_CONSOLE = 0x08000000
 IMAGES = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
 _apps = {}
@@ -169,15 +169,11 @@ def _recadrer(png):
 
 
 def relever():
-    """Interroge Windows (quelques secondes) et prepare les icones."""
+    """Interroge Windows (releve.py) et prepare les icones."""
     global _dernier_releve
     try:
-        sortie = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File",
-             os.path.join(ICI, "inventaire.ps1")],
-            capture_output=True, timeout=90, creationflags=SANS_CONSOLE)
-        liste = json.loads(sortie.stdout.decode("utf-8-sig"))
-    except (OSError, ValueError, subprocess.SubprocessError) as err:
+        liste, _ = releve.lire(ICI)
+    except releve.ERREURS as err:
         print("noyau : inventaire impossible : %s" % err, file=sys.stderr)
         return
     os.makedirs(ICONES, exist_ok=True)

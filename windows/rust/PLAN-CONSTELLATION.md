@@ -98,19 +98,22 @@ Ailleurs : annuler le commit, puis relancer `installer.ps1`.
 
 ## Étape 2 : `s-inventaire`, en Rust
 
-`noyau.relever()` lance `inventaire.ps1` pour connaître les programmes installés.
+**En service depuis le 2026-12-19.**
+Le détail est dans `LISEZ-MOI.md`, « `s-inventaire` ».
+
+`noyau.relever()` lançait `inventaire.ps1` pour connaître les programmes installés.
 `fenetres.py` demande l'inventaire toutes les 0,8 s, donc le relevé repart **toutes les
 deux minutes**, sans fin. Chaque passage prend 1,9 à 2,2 s et 1,7 à 1,9 s de processeur :
 environ **1,5 % d'un cœur en permanence**, autant que Constellation elle-même quand le
 ciel est caché. Ce coût n'apparaît pas dans son processus.
 
-- **À faire :** un petit programme qui rend exactement le même JSON (`nom`, `appid`,
-  `cible`, `args`, `icone`) en interrogeant Windows directement.
-- **Branchement :** comme `s-garde` : s'il est posé à côté de `constellation.py`, il
-  sert ; sinon, ou s'il échoue, `inventaire.ps1` reprend.
-- **À vérifier :** les deux listes comparées programme par programme, puis le temps.
-  Le gain n'est pas encore mesuré.
-- **Retour :** renommer l'exécutable en `.off`.
+- **Fait :** `s-inventaire` rend la même liste (`nom`, `appid`, `cible`, `args`, `icone`)
+  en interrogeant Windows directement : 106 programmes, aucun écart.
+- **Gain :** 0,4 s de processeur par passage au lieu de 1,7, donc environ 0,3 % d'un cœur
+  au lieu de 1,4.
+- **Branchement :** `releve.py`. S'il est posé à côté de `constellation.py`, il sert ;
+  sinon, ou s'il échoue, `inventaire.ps1` reprend.
+- **Retour :** renommer l'exécutable en `.off`, sans relancer Constellation.
 
 ## Étape 3 : rouvrir la question quand Qt et Rust seront prêts
 
