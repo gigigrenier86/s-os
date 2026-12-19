@@ -6,7 +6,12 @@
 # constellation.py ; Constellation le prend alors a la place du garde Python.
 # Sans -GardeRust, rien n'est pose ni retire : un s-garde.exe deja la reste la.
 # Retour en arriere : renommer "$app\s-garde.exe" en "s-garde.exe.off".
-param([switch]$Demarrage, [switch]$GardeRust)
+#
+# Avec -MemoireRust, pose aussi s-memoire.exe ; le raccourci "Liberer la memoire" le
+# lance alors a la place de liberer_memoire.py, qui reste a cote. Sans -MemoireRust,
+# rien n'est pose ni retire : un s-memoire.exe deja la reste en service.
+# Retour en arriere, une ligne : voir "Brancher s-memoire" dans windows\rust\LISEZ-MOI.md.
+param([switch]$Demarrage, [switch]$GardeRust, [switch]$MemoireRust)
 $ErrorActionPreference = 'Stop'
 $base = 'C:\S-outils\constellation'
 $app = Join-Path $base 'app'
@@ -47,6 +52,19 @@ if ($GardeRust) {
   }
 }
 
+if ($MemoireRust) {
+  # Compile avec : cargo build --release -p s-memoire  (depuis windows\rust)
+  $exe = @($env:CARGO_TARGET_DIR, 'C:\S-outils\rust-target', "$depot\windows\rust\target") |
+    Where-Object { $_ } | ForEach-Object { Join-Path $_ 'release\s-memoire.exe' } |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($exe) {
+    Copy-Item $exe "$app\s-memoire.exe" -Force
+    Write-Host "s-memoire.exe pose dans $app"
+  } else {
+    Write-Warning 's-memoire.exe est introuvable : compiler avec  cargo build --release -p s-memoire  (dans windows\rust). Le raccourci garde ce qu''il lancait.'
+  }
+}
+
 $coquille = New-Object -ComObject WScript.Shell
 $dossiers = @([Environment]::GetFolderPath('Programs'))
 if ($Demarrage) { $dossiers += [Environment]::GetFolderPath('Startup') }
@@ -74,8 +92,13 @@ $libere = 'Lib' + [char]0xE9 + 'rer la m' + [char]0xE9 + 'moire'
 # Le premier jet du raccourci s'appelait sans accents : on retire cet ancien nom.
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Liberer la memoire.lnk') -ErrorAction SilentlyContinue
 $r = $coquille.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) "$libere.lnk"))
-$r.TargetPath = "$venv\Scripts\pythonw.exe"
-$r.Arguments = "`"$app\liberer_memoire.py`""
+if (Test-Path "$app\s-memoire.exe") {
+  $r.TargetPath = "$app\s-memoire.exe"
+  $r.Arguments = ''
+} else {
+  $r.TargetPath = "$venv\Scripts\pythonw.exe"
+  $r.Arguments = "`"$app\liberer_memoire.py`""
+}
 $r.WorkingDirectory = $app
 $r.Description = 'Eteint Linux et Android pour rendre leur memoire a Windows'
 $r.IconLocation = "$icone,0"

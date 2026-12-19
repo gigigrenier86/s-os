@@ -1,10 +1,10 @@
 # Les ponts de S en Rust
 
-Migration progressive des ponts entre Windows, Linux et Android. **Trois pièces
-sont en service : `s-ouvrir` et `s-notifier` dans Ubuntu, `s-garde` dans Windows** (voir plus bas).
-Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`, `s-notifier` et
-`s-garde` (ce dernier comparé, essayé en réel, **branché le 2026-12-17**) et `s-memoire` (comparé à Python, **pas encore essayé
-en réel ni branché**) ; les deux autres pièces sont vides.
+Migration progressive des ponts entre Windows, Linux et Android. **Quatre pièces
+sont en service : `s-ouvrir` et `s-notifier` dans Ubuntu, `s-garde` et `s-memoire` dans
+Windows** (voir plus bas). Écrits : `s-proto`, `s-boite`, `s-deposer`, `s-ouvrir`,
+`s-notifier`, `s-garde` (**branché le 2026-12-17**) et `s-memoire` (**branché le
+2026-12-18**) ; les deux autres pièces, `s-pont` et `s-win`, sont vides.
 
 ## `s-ouvrir`
 
@@ -275,9 +275,9 @@ Programme Windows sans fenêtre de console, 327 Ko, sans bibliothèque extérieu
   mémoire libre, et en plus si Constellation est ouverte, si `WsaClient.exe` est là
   et les commandes qui partiraient. Lancé depuis un terminal, il y écrit.
 
-**Ce qui est remplacé : le script seulement.** `liberer_memoire.py` reste **intact**,
-et le raccourci « Libérer la mémoire » du menu Démarrer lance toujours lui.
-`s-memoire` n'est pas posé ni branché.
+**Ce qui est remplacé : le script seulement.** `liberer_memoire.py` reste **intact**, à
+côté. Depuis le 2026-12-18, le raccourci « Libérer la mémoire » du menu Démarrer lance
+`s-memoire.exe` (voir « Brancher `s-memoire` » plus bas).
 
 **Comparé à Python le 2026-12-17**, sans rien éteindre :
 
@@ -300,12 +300,45 @@ et le raccourci « Libérer la mémoire » du menu Démarrer lance toujours lui.
 - Si une commande d'arrêt ne démarre pas, `s-memoire` continue et dit ensuite que la
   machine ne s'éteint pas (code 2) ; Python s'arrêtait sur une erreur sans rien dire.
 
-**Non vérifié :** les vrais arrêts (`wsl --shutdown`, `WsaClient /shutdown`) lancés
-par `s-memoire`, la boîte de question de Windows, le message dans la bulle, et la
-mesure de mémoire rendue. Ça se fait avec l'utilisateur (fenêtres fermées et
-enregistrées d'abord), comme pour `s-garde`.
+**Essayé en réel le 2026-12-18**, avec `essais/essai-reel-memoire.ps1` :
+
+- **Linux, deux fois, réponses données par le script** (`-Auto`, une session `sleep`
+  ouverte exprès) : la question s'affiche, son bouton par défaut est « Non » ; « Non »
+  rend le code 1 et la session vit encore ; « Oui » éteint Linux en 5 à 6 s, code 0,
+  1,2 Go rendus.
+- **Android, une fois**, une fenêtre ouverte : éteint, code 0, 625 Mo rendus.
+- **Le message** : Constellation prend le fichier déposé en moins d'une demi-seconde.
+- **Le raccourci du menu Démarrer**, Linux et Android éteints : « Rien à libérer ».
+
+**Non vérifié :** la bulle à l'écran (le fichier est pris, l'affichage n'a pas été
+relevé) ; la réponse « Non » avec Android ; Linux et Android éteints ensemble.
 
 Compiler : `cargo build --release -p s-memoire`, depuis `windows/rust`.
+
+Rejouer la comparaison, depuis la racine du dépôt (rien n'est éteint) :
+
+    python -X utf8 -I windows/rust/crates/s-memoire/essais/cas_memoire.py windows/constellation cas_memoire.txt
+
+puis, depuis `windows/rust`, avec `S_MEMOIRE_CAS` égal au chemin complet de ce fichier :
+`cargo test -p s-memoire --lib -- --ignored comme_python`.
+
+### Brancher `s-memoire` (en service depuis le 2026-12-18)
+
+`constellation/installer.ps1 -MemoireRust` pose `s-memoire.exe` (compilé) dans
+`C:\S-outils\constellation\app`, et le raccourci « Libérer la mémoire » le lance à la
+place du script. Sans ce paramètre, l'installateur ne pose ni ne retire rien : tant que
+`s-memoire.exe` n'est pas là, le raccourci lance Python, comme avant.
+`liberer_memoire.py` reste à côté dans tous les cas.
+
+**Ligne de retour en arrière**, dans PowerShell :
+
+    Rename-Item C:\S-outils\constellation\app\s-memoire.exe s-memoire.exe.off; $r = (New-Object -ComObject WScript.Shell).CreateShortcut((Get-Item "$([Environment]::GetFolderPath('Programs'))\Lib*rer la m*moire.lnk").FullName); $r.TargetPath = 'C:\S-outils\constellation\venv\Scripts\pythonw.exe'; $r.Arguments = '"C:\S-outils\constellation\app\liberer_memoire.py"'; $r.Save()
+
+## Les bancs de comparaison
+
+Les scripts qui ont servi à comparer chaque pièce à l'ancienne sont dans le dossier
+`essais/` de sa caisse, l'usage en tête de chacun ou dans ses premières lignes. Ils n'y
+étaient pas avant le 2026-12-18 : ils ne vivaient que dans un dossier temporaire.
 
 ## `s-deposer`
 
